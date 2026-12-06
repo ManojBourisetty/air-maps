@@ -232,3 +232,61 @@ h4 { font-size: 12px; font-weight: 500; margin: 12px 0 6px; color: var(--muted);
   .alt-filter { top: 166px; width: 96px; }
   .disclaimer { padding-right: 8px; }
 }
+
+/* ---------- Worldwide: region bubbles, picker, spaceports ---------- */
+.place-spaceport .pm-icon { background: #6a1b9a; font-size: 11px; }
+.region-bubble { display: none; flex-direction: column; align-items: center; border: 2px solid #fff; background: var(--blue-dark, #174ea6); color: #fff; border-radius: 14px; padding: 4px 10px; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: pointer; }
+.region-bubble span { font-size: 11px; opacity: .9; }
+.region-bubble.current { background: #1e8e3e; }
+.map.zoom-world .region-bubble { display: flex; }
+.map.zoom-world .place-marker:not(.place-spaceport) { display: none; }
+.map.zoom-world .place-spaceport .pm-label { display: inline; }
+.region-picker { position: relative; }
+.region-pop { position: absolute; top: 42px; right: 0; width: 240px; max-height: 60vh; overflow: auto; padding: 6px; display: flex; flex-direction: column; z-index: 20; }
+.region-pop button { border: 0; background: none; text-align: start; padding: 8px 10px; border-radius: 8px; display: flex; flex-direction: column; font-size: 13px; }
+.region-pop button small { color: var(--muted); font-size: 11px; }
+.region-pop button.on, .region-pop button:hover { background: #e8f0fe; }
+.top-right .units-btn.on { background: #e8f0fe; color: var(--blue-dark); }
+
+/* ---------- Can I fly here? ---------- */
+.vehicle-tabs.wrap { flex-wrap: wrap; }
+.vehicle-tabs.wrap button { flex: 0 0 calc(25% - 4px); }
+.verdict { display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 12px; margin: 12px 0 6px; font-size: 15px; }
+.verdict span { font-size: 22px; }
+.verdict-ok { background: #e6f4ea; color: #137333; }
+.verdict-caution { background: #fef7e0; color: #b06000; }
+.verdict-auth { background: #e8f0fe; color: #174ea6; }
+.verdict-prohibited { background: #fce8e6; color: #a50e0e; }
+.reasons { margin: 6px 0 10px; padding-inline-start: 18px; font-size: 13px; }
+.reasons li { margin: 3px 0; }
+.badge-launch { background: #f3e5f5; color: #6a1b9a; }
+.pin-actions { display: flex; gap: 6px; margin: -4px 0 8px; }
+.pill.small { font-size: 12px; padding: 4px 10px; }
+.steps li.leg-drive, .steps li.leg-ground { color: #5f6368; }
+
+/* ---------- Boards, replay, toast ---------- */
+.board-tabs { margin-bottom: 6px; }
+table.board { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.board td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.replay-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 8px 12px; width: min(560px, 90vw); }
+.replay-bar input { flex: 1; }
+.replay-time { font-variant-numeric: tabular-nums; min-width: 48px; }
+.status.replay .dot { background: #7b1fa2; animation: none; }
+.toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 90px; z-index: 30; padding: 10px 16px; font-size: 14px; background: #323232; color: #fff; }
+.disclaimer.expiring { background: #fef7e0; color: #b06000; }
+.disclaimer a { color: inherit; }
+.maplibregl-popup-content { font-size: 13px; line-height: 1.4; }
+
+/* ---------- Right-to-left languages ---------- */
+[dir='rtl'] .top-left { left: auto; right: 12px; }
+[dir='rtl'] .top-right { right: auto; left: 12px; }
+[dir='rtl'] .panel { left: auto; right: 0; }
+[dir='rtl'] .panel:not(.open) { transform: translateX(100%); }
+.alert-item.conformance .sev { color: #7b1fa2; }
+.top-left { max-width: min(720px, calc(100vw - 640px)); }
+.top-left .chips { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 1100px) { .top-left { max-width: calc(100vw - 24px); } .top-left .chips { flex-wrap: nowrap; overflow-x: auto; } }
+.app.panel-open .top-left { max-width: max(360px, calc(100vw - var(--panel-w) - 560px)); }
+.region-btn { max-width: 170px; overflow: hidden; text-overflow: ellipsis; display: block !important; line-height: 36px; }
+[dir='rtl'] .alt-filter { right: auto; left: 12px; top: 64px; }
+.app.panel-open .main-search { width: min(392px, calc(100vw - var(--panel-w) - 700px)); min-width: 220px; }

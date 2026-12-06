@@ -1,6 +1,6 @@
 import { fmt, type Units } from '../units';
 
-const STOPS = [0, 400, 1000, 1500, 2000, 2500, 3000, 5000, 10000, 45000];
+const STOPS = [0, 400, 1000, 1500, 2000, 2500, 3000, 5000, 10000, 18000, 45000, Infinity];
 
 /**
  * Altitude band selector — the sky's version of Google Maps' indoor floor picker (gap A1).
@@ -9,7 +9,7 @@ const STOPS = [0, 400, 1000, 1500, 2000, 2500, 3000, 5000, 10000, 45000];
 export function AltitudeFilter({ band, onChange, units }: { band: [number, number]; onChange(b: [number, number]): void; units: Units }) {
   const lo = STOPS.indexOf(band[0]);
   const hi = STOPS.indexOf(band[1]);
-  const label = (v: number) => (v >= 45000 ? 'All' : fmt.alt(v, units));
+  const label = (v: number) => (v === Infinity ? 'Space' : fmt.alt(v, units));
   return (
     <div className="alt-filter card" aria-label="Altitude filter">
       <div className="alt-title">Altitude</div>
@@ -22,9 +22,10 @@ export function AltitudeFilter({ band, onChange, units }: { band: [number, numbe
       </div>
       <div className="alt-value">{label(band[0])}</div>
       <div className="alt-presets">
-        <button onClick={() => onChange([0, 45000])}>All</button>
+        <button onClick={() => onChange([0, Infinity])}>All</button>
         <button onClick={() => onChange([0, 400])} title="Drone layer">Drones</button>
         <button onClick={() => onChange([1000, 2500])} title="Air taxi layers">UAM</button>
+        <button onClick={() => onChange([10000, Infinity])} title="Jets, airliners and rockets">High</button>
       </div>
     </div>
   );

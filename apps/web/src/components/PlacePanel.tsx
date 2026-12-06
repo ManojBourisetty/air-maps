@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { LiveSnapshot } from '@air-maps/core';
 import { api, type PlaceDetails } from '../api';
-import { fmt, loadColor, type Units } from '../units';
+import { fmt, loadColor, VEHICLE_EMOJI, type Units } from '../units';
+import { useI18n } from '../i18n';
 
-const KIND: Record<string, string> = { airport: 'Airport', vertiport: 'Vertiport', waypoint: 'Corridor waypoint' };
+const KIND: Record<string, string> = { airport: 'Airport', vertiport: 'Vertiport', waypoint: 'Corridor waypoint', spaceport: 'Spaceport' };
 
 export function PlacePanel(props: {
   id: string;
@@ -18,6 +19,8 @@ export function PlacePanel(props: {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [rev, setRev] = useState(0);
+  const [tab, setTab] = useState<'arrivals' | 'departures'>('arrivals');
+  const { t } = useI18n();
 
   useEffect(() => {
     setErr('');
@@ -32,12 +35,13 @@ export function PlacePanel(props: {
   return (
     <div className="panel-body">
       <div className={`hero hero-${p.kind}`}>
-        <div className="hero-icon">{p.kind === 'vertiport' ? 'H' : p.kind === 'airport' ? '✈' : '◇'}</div>
+        <div className="hero-icon">{p.kind === 'vertiport' ? 'H' : p.kind === 'airport' ? '✈' : p.kind === 'spaceport' ? '🚀' : '◇'}</div>
       </div>
       <h2>{p.name}</h2>
-      <div className="muted">{[KIND[p.kind], p.code, p.city].filter(Boolean).join(' · ')}</div>
+      <div className="muted">{[KIND[p.kind], p.code, p.city, p.country].filter(Boolean).join(' · ')}</div>
+      {d.timezone && <div className="muted small">Local time {fmt.clock(Date.now(), d.timezone)} · {d.jurisdiction?.authority}</div>}
 
-      {p.kind !== 'waypoint' && (
+      {p.kind !== 'waypoint' && p.kind !== 'spaceport' && (
         <div className="actions">
           <button className="pill primary" onClick={() => props.onDirections(p.id)}>➦ Directions</button>
           <button className="pill" onClick={() => props.onDirectionsFrom(p.id)}>Start here</button>
@@ -87,32 +91,72 @@ export function PlacePanel(props: {
         </section>
       )}
 
-      <section>
+      {(d.board.arrivals.length > 0 || d.board.departures.length > 0) && (
+        <section>
+          <div className="seg board-tabs">
+            <button className={tab === 'arrivals' ? 'on' : ''} onClick={() => setTab('arrivals')}>{t('arrivals')}</button>
+            <button className={tab === 'departures' ? 'on' : ''} onClick={() => setTab('departures')}>{t('departures')}</button>
+          </div>
+          <table className="board">
+            <tbody>
+              {d.board[tab].map((b) => (
+                <tr key={b.id}>
+                  <td>{fmt.clock(b.time, d.timezone)}</td>
+                  <td>{VEHICLE_EMOJI[b.vehicle]} <b>{b.callsign}</b></td>
+                  <td>{tab === 'arrivals' ? 'from' : 'to'} {b.place}</td>
+                  <td className="muted">{b.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {p.kind === 'spaceport' && (
+        <section>
+          <h3>Launch site</h3>
+          <dl className="facts">
+            {p.launchAzimuthDeg !== undefined && <><dt>Typical launch azimuth</dt><dd>{fmt.heading(p.launchAzimuthDeg)}</dd></>}
+            <dt>Hazard areas</dt><dd>Published before each launch and shown on the map in purple; routes avoid them automatically.</dd>
+          </dl>
+        </section>
+      )}
+
+      {d.wind && <section>
         <h3>Conditions</h3>
         <dl className="facts">
           <dt>Wind</dt><dd>{fmt.heading(d.wind.fromDeg)} at {fmt.speed(d.wind.speedKt, props.units)}</dd>
           <dt>Elevation</dt><dd>{fmt.alt(p.elevationFt, props.units)}</dd>
           <dt>Noise sensitivity</dt><dd>{p.noiseSensitivity >= 0.7 ? 'High' : p.noiseSensitivity >= 0.4 ? 'Medium' : 'Low'}</dd>
         </dl>
-      </section>
+      </section>}
 
       {d.airspace.length > 0 && (
         <section>
           <h3>Airspace here</h3>
           {d.airspace.map((a) => (
-            <div key={a.id} className={`badge badge-${a.type}`}>{a.name} · {fmt.alt(a.floorFt, props.units)}–{fmt.alt(a.ceilingFt, props.units)}</div>
+            <div key={a.id} className={`badge badge-${a.type}`} title={[a.source && `Source: ${a.source}`, a.validUntil && `Valid until ${fmt.date(a.validUntil)}`].filter(Boolean).join(' · ')}>
+              {a.name} · {fmt.alt(a.floorFt, props.units)}–{fmt.alt(a.ceilingFt, props.units)}
+            </div>
           ))}
         </section>
       )}
 
-      <section>
+      {d.hazards && d.hazards.length > 0 && (
+        <section>
+          <h3>{t('hazards')}</h3>
+          <ul className="link-list">{d.hazards.map((h) => <li key={h.id}>{h.name}</li>)}</ul>
+        </section>
+      )}
+
+      {d.corridors.length > 0 && <section>
         <h3>Connected corridors</h3>
         <ul className="link-list">
           {d.corridors.map((c) => (
             <li key={c.key}><button className="link" onClick={() => props.onPlace(c.to)}>{c.name}</button></li>
           ))}
         </ul>
-      </section>
+      </section>}
     </div>
   );
 }

@@ -2,8 +2,8 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap, type StyleSpecificat
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { corridorLoad, destination, type LiveSnapshot, type Route, type Track } from '@air-maps/core';
-import type { RegionData } from '../api';
-import { fmt, loadColor, type Units } from '../units';
+import type { RegionData, WorldInfo } from '../api';
+import { fmt, loadColor, VEHICLE_LABEL, type Units } from '../units';
 import { ONLINE_STYLE, offlineStyle } from './basemap';
 import { addAircraftIcons } from './icons';
 
@@ -14,6 +14,7 @@ export interface Layers {
   airspace: boolean;
   weather: boolean;
   places: boolean;
+  hazards: boolean;
 }
 
 export interface MapHandle {
@@ -24,6 +25,8 @@ export interface MapHandle {
 
 interface Props {
   region: RegionData;
+  world: WorldInfo;
+  checkPin?: { lat: number; lon: number };
   snapshot: LiveSnapshot | null;
   receivedAt: React.MutableRefObject<number>;
   layers: Layers;
@@ -41,6 +44,9 @@ interface Props {
   onSelectFlight(id: string): void;
   onSelectRoute(idx: number): void;
   onUserPan(): void;
+  onContextMenu(lat: number, lon: number): void;
+  onView(lat: number, lon: number, zoom: number): void;
+  onSelectRegion(id: string): void;
 }
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -53,12 +59,25 @@ function setData(map: MlMap, id: string, data: GeoJSON.FeatureCollection) {
 
 function addOverlays(map: MlMap) {
   addAircraftIcons(map);
-  for (const id of ['airspace', 'corridors', 'routes', 'trail', 'alerts', 'tracks']) {
+  for (const id of ['airspace', 'hazards', 'corridors', 'routes', 'trail', 'alerts', 'tracks']) {
     if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY });
   }
-  const typeColor: any = ['match', ['get', 'type'], 'controlled', '#1a73e8', 'weather', '#ef6c00', 'restricted', '#c5221f', '#d93025'];
+  const typeColor: any = ['match', ['get', 'type'], 'controlled', '#1a73e8', 'weather', '#ef6c00', 'restricted', '#c5221f', 'launch', '#6a1b9a', '#d93025'];
   map.addLayer({ id: 'airspace-fill', type: 'fill', source: 'airspace', paint: { 'fill-color': typeColor, 'fill-opacity': ['match', ['get', 'type'], 'controlled', 0.06, 'weather', 0.28, 0.15] } });
   map.addLayer({ id: 'airspace-line', type: 'line', source: 'airspace', paint: { 'line-color': typeColor, 'line-width': 1.5, 'line-dasharray': [3, 2], 'line-opacity': 0.8 } });
+  map.addLayer({
+    id: 'hazards-circle',
+    type: 'circle',
+    source: 'hazards',
+    paint: {
+      'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 8, ['*', ['get', 'px8'], 1], 14, ['*', ['get', 'px8'], 64]],
+      'circle-color': '#795548',
+      'circle-opacity': 0.12,
+      'circle-stroke-color': '#795548',
+      'circle-stroke-width': 1,
+      'circle-stroke-opacity': 0.6,
+    },
+  });
   map.addLayer({
     id: 'corridors-line',
     type: 'line',
@@ -87,9 +106,9 @@ function addOverlays(map: MlMap) {
     source: 'alerts',
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 10, 13, 26],
-      'circle-color': ['case', ['==', ['get', 'severity'], 'warning'], '#d93025', '#f9ab00'],
+      'circle-color': ['match', ['get', 'severity'], 'warning', '#d93025', 'conformance', '#7b1fa2', '#f9ab00'],
       'circle-opacity': 0.18,
-      'circle-stroke-color': ['case', ['==', ['get', 'severity'], 'warning'], '#d93025', '#f9ab00'],
+      'circle-stroke-color': ['match', ['get', 'severity'], 'warning', '#d93025', 'conformance', '#7b1fa2', '#f9ab00'],
       'circle-stroke-width': 2,
     },
   });
@@ -111,7 +130,7 @@ function addOverlays(map: MlMap) {
       'icon-pitch-alignment': 'map',
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'vehicle'], 'drone'], 0.6, 0.8], 13, 1.3],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.7, 8, ['case', ['==', ['get', 'vehicle'], 'drone'], 0.6, 0.8], 13, 1.3],
       'symbol-sort-key': ['get', 'alt'],
     },
     paint: { 'icon-opacity': ['case', ['get', 'stale'], 0.35, 1] },
@@ -134,6 +153,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
   const markers = useRef(new Map<string, { marker: maplibregl.Marker; el: HTMLElement }>());
   const trails = useRef(new Map<string, [number, number][]>());
   const labelMarker = useRef<maplibregl.Marker | null>(null);
+  const bubbles = useRef(new Map<string, { marker: maplibregl.Marker; el: HTMLElement }>());
+  const pinMarker = useRef<maplibregl.Marker | null>(null);
 
   useImperativeHandle(ref, () => ({
     flyTo(lat, lon, zoom) {
@@ -186,7 +207,34 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
     }
     map.on('dragstart', () => propsRef.current.onUserPan());
-    const zoomClass = () => container.current?.classList.toggle('zoom-high', map.getZoom() >= 10.4);
+    map.on('contextmenu', (e) => propsRef.current.onContextMenu(e.lngLat.lat, e.lngLat.lng));
+    // Long-press on touch screens = right-click.
+    let press: number | undefined;
+    map.on('touchstart', (e) => {
+      if (e.originalEvent.touches.length !== 1) return;
+      press = window.setTimeout(() => propsRef.current.onContextMenu(e.lngLat.lat, e.lngLat.lng), 600);
+    });
+    for (const ev of ['touchend', 'touchmove', 'touchcancel'] as const) map.on(ev, () => clearTimeout(press));
+    map.on('moveend', () => {
+      const c = map.getCenter();
+      propsRef.current.onView(c.lat, c.lng, map.getZoom());
+    });
+    // Airspace popup with provenance (gap M13: show where the data came from and until when it is valid).
+    map.on('click', 'airspace-fill', (e) => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['tracks-symbol'] }).length) return;
+      const f = e.features?.[0]?.properties;
+      if (!f) return;
+      const u = propsRef.current.units;
+      const valid = f.validUntil ? `<br><small>Valid until ${fmt.date(Number(f.validUntil))}</small>` : '';
+      new maplibregl.Popup({ closeButton: true, maxWidth: '260px' })
+        .setLngLat(e.lngLat)
+        .setHTML(`<b>${f.name}</b><br>${String(f.type).toUpperCase()} · ${fmt.alt(Number(f.floorFt), u)}–${Number(f.ceilingFt) > 1e6 ? 'space' : fmt.alt(Number(f.ceilingFt), u)}<br><small>Source: ${f.source ?? 'Air Maps demo data'}</small>${valid}`)
+        .addTo(map);
+    });
+    const zoomClass = () => {
+      container.current?.classList.toggle('zoom-high', map.getZoom() >= 10.4);
+      container.current?.classList.toggle('zoom-world', map.getZoom() < 6.5);
+    };
     map.on('zoom', zoomClass);
     zoomClass();
     return () => map.remove();
@@ -230,7 +278,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
   // Place markers (HTML so they work on any basemap, even without glyphs).
   useEffect(() => {
     const map = mapRef.current!;
-    for (const p of props.region.places) {
+    const regionIds = new Set(props.region.places.map((p) => p.id));
+    for (const p of [...props.region.places, ...props.world.spaceports.filter((sp) => !regionIds.has(sp.id))]) {
       const el = document.createElement('button');
       el.className = `place-marker place-${p.kind}`;
       el.setAttribute('aria-label', p.name);
@@ -239,7 +288,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
           ? `<span class="pm-icon">H</span><span class="pm-label">${p.code}</span>`
           : p.kind === 'airport'
             ? `<span class="pm-icon">✈</span><span class="pm-label">${p.code}</span>`
-            : `<span class="pm-icon"></span><span class="pm-label">${p.name}</span>`;
+            : p.kind === 'spaceport'
+              ? `<span class="pm-icon">🚀</span><span class="pm-label">${p.name}</span>`
+              : `<span class="pm-icon"></span><span class="pm-label">${p.name}</span>`;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         propsRef.current.onSelectPlace(p.id);
@@ -251,7 +302,45 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       markers.current.forEach(({ marker }) => marker.remove());
       markers.current.clear();
     };
-  }, [props.region]);
+  }, [props.region, props.world]);
+
+  // Region bubbles for the world view (zoomed out): one per supported city, with live counts.
+  useEffect(() => {
+    const map = mapRef.current!;
+    for (const r of props.world.regions) {
+      const el = document.createElement('button');
+      el.className = 'region-bubble';
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        propsRef.current.onSelectRegion(r.id);
+      });
+      const marker = new maplibregl.Marker({ element: el }).setLngLat([r.center.lon, r.center.lat]).addTo(map);
+      bubbles.current.set(r.id, { marker, el });
+    }
+    return () => {
+      bubbles.current.forEach(({ marker }) => marker.remove());
+      bubbles.current.clear();
+    };
+  }, [props.world]);
+
+  useEffect(() => {
+    const summaries = new Map((props.snapshot?.global.regions ?? []).map((r) => [r.id, r]));
+    for (const r of props.world.regions) {
+      const b = bubbles.current.get(r.id);
+      if (!b) continue;
+      const s = summaries.get(r.id);
+      b.el.innerHTML = `<b>${r.name}</b><span>${s ? `${s.aircraft} ✈${s.alerts ? ` · ⚠ ${s.alerts}` : ''}` : '…'}</span>`;
+      b.el.classList.toggle('current', r.id === props.region.region.id);
+    }
+  }, [props.snapshot?.global.regions, props.world, props.region]);
+
+  // "Can I fly here?" pin.
+  useEffect(() => {
+    const map = mapRef.current!;
+    if (!props.checkPin) return void pinMarker.current?.remove();
+    if (!pinMarker.current) pinMarker.current = new maplibregl.Marker({ color: '#d93025' });
+    pinMarker.current.setLngLat([props.checkPin.lon, props.checkPin.lat]).addTo(map);
+  }, [props.checkPin]);
 
   // Marker state: pad load, selection, visibility.
   useEffect(() => {
@@ -294,7 +383,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleGen) return;
-    const zones = [...props.region.airspaces.filter((z) => z.type !== 'weather'), ...(props.snapshot?.weather.cells ?? [])];
+    const seen = new Set<string>();
+    const zones = [...props.region.airspaces.filter((z) => z.type !== 'weather'), ...(props.snapshot?.weather.cells ?? []), ...(props.snapshot?.global.launchAreas ?? [])]
+      .filter((z) => !seen.has(z.id) && !!seen.add(z.id));
     const now = Date.now();
     setData(map, 'airspace', {
       type: 'FeatureCollection',
@@ -302,9 +393,28 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         .filter((z) => z.floorFt <= props.band[1] && z.ceilingFt >= props.band[0])
         .filter((z) => (z.activeTo ?? Infinity) > now)
         .filter((z) => (z.type === 'weather' ? props.layers.weather : props.layers.airspace))
-        .map((z) => ({ type: 'Feature', properties: { id: z.id, type: z.type, name: z.name }, geometry: { type: 'Polygon', coordinates: [z.polygon] } })),
+        .map((z) => ({
+          type: 'Feature',
+          properties: { id: z.id, type: z.type, name: z.name, floorFt: z.floorFt, ceilingFt: z.ceilingFt, source: z.source, validUntil: z.validUntil },
+          geometry: { type: 'Polygon', coordinates: [z.polygon] },
+        })),
     });
-  }, [props.snapshot?.weather, props.band, props.layers.airspace, props.layers.weather, styleGen, props.region]);
+  }, [props.snapshot?.weather, props.snapshot?.global.launchAreas, props.band, props.layers.airspace, props.layers.weather, styleGen, props.region]);
+
+  // Ground hazards (hospitals, stadiums, schools…): sized in metres, so circle radius scales with zoom.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleGen) return;
+    const lat = props.region.region.center.lat;
+    // pixels per nm at zoom 8: 512*2^8 px / (circumference in nm * cos(lat))
+    const pxPerNm8 = (512 * 256) / (21600 * Math.cos((lat * Math.PI) / 180));
+    setData(map, 'hazards', {
+      type: 'FeatureCollection',
+      features: props.layers.hazards
+        ? props.region.hazards.map((h) => ({ type: 'Feature', properties: { id: h.id, name: h.name, px8: h.radiusNm * pxPerNm8 }, geometry: { type: 'Point', coordinates: [h.lon, h.lat] } }))
+        : [],
+    });
+  }, [props.region, props.layers.hazards, styleGen]);
 
   // Planned routes (selected on top).
   useEffect(() => {
@@ -327,13 +437,20 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     if (!map || !styleGen) return;
     setData(map, 'alerts', {
       type: 'FeatureCollection',
-      features: (props.snapshot?.alerts ?? []).map((a) => ({
-        type: 'Feature',
-        properties: { id: a.id, severity: a.severity },
-        geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
-      })),
+      features: [
+        ...(props.snapshot?.alerts ?? []).map((a) => ({
+          type: 'Feature' as const,
+          properties: { id: a.id, severity: a.severity },
+          geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
+        })),
+        ...(props.snapshot?.conformance ?? []).map((a) => ({
+          type: 'Feature' as const,
+          properties: { id: a.id, severity: 'conformance' },
+          geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
+        })),
+      ],
     });
-  }, [props.snapshot?.alerts, styleGen]);
+  }, [props.snapshot?.alerts, props.snapshot?.conformance, styleGen]);
 
   // Layer visibility.
   useEffect(() => {
@@ -377,12 +494,14 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       let followPos: [number, number] | undefined;
       let selected: { t: Track; pos: [number, number] } | undefined;
       const features: GeoJSON.Feature[] = [];
-      for (const t of s.tracks) {
+      const ids = new Set(s.tracks.map((t) => t.id));
+      for (const t of [...s.tracks, ...s.global.rockets.filter((r) => !ids.has(r.id))]) {
         const own = !!t.isOwnship;
         if (!own && !p.vehicles.has(t.vehicle)) continue;
         if (!own && (t.altFt < p.band[0] || t.altFt > p.band[1])) continue;
-        const stale = nowSec - t.updatedAt / 1000 > STALE_SEC;
-        const pos = stale ? ([t.lon, t.lat] as [number, number]) : extrapolate(t, dt);
+        // Staleness is relative to the snapshot's own time, so replayed history isn't shown as stale.
+        const stale = (s.replay ? s.t / 1000 : nowSec) - t.updatedAt / 1000 > STALE_SEC;
+        const pos = stale || s.replay ? ([t.lon, t.lat] as [number, number]) : extrapolate(t, dt);
         if (t.id === p.followId) followPos = pos;
         if (t.id === p.selectedFlight || own) selected = { t, pos };
         features.push({
@@ -403,7 +522,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
           el.className = 'ac-label';
           labelMarker.current = new maplibregl.Marker({ element: el, anchor: 'left', offset: [18, 0] });
         }
-        labelMarker.current.getElement().textContent = `${selected.t.callsign} · ${fmt.alt(selected.t.altFt, p.units)}`;
+        labelMarker.current.getElement().textContent = `${selected.t.callsign} · ${VEHICLE_LABEL[selected.t.vehicle] ?? ''} · ${fmt.alt(selected.t.altFt, p.units)}`;
         labelMarker.current.setLngLat(selected.pos).addTo(map);
       } else labelMarker.current?.remove();
     };

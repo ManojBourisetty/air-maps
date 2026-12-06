@@ -64,3 +64,12 @@ for ~65 aircraft — far too many to be credible or useful).
 
 After C1–C5: **≈ 1.4 average alerts for ~63 aircraft**, and they cluster at merge points, which
 is exactly where Phase 3 deconfliction will apply.
+
+## D. Gaps against products already on the market
+
+A scan of trackers, EFBs, drone apps, UTM providers and space‑traffic tools found 18 gaps (M1–M18).
+M1–M15 are implemented in this repo: every vehicle class, worldwide regions and rules, door‑to‑door
+trips, 4‑D intents, conformance, "Can I fly here?", ground risk, rockets, replay, boards,
+notifications, provenance and open export. M16–M18 (real weather and terrain feeds, real
+authorisation filing, certification) are on the [roadmap](ROADMAP.md).
+Full table and sources: [MARKET_ANALYSIS.md](MARKET_ANALYSIS.md).

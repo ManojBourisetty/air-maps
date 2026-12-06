@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SearchResult } from '@air-maps/core';
 import { api } from '../api';
 
-const KIND_ICON: Record<string, string> = { airport: '✈', vertiport: 'H', waypoint: '◇', flight: '➤' };
+const KIND_ICON: Record<string, string> = { airport: '✈', vertiport: 'H', waypoint: '◇', flight: '➤', spaceport: '🚀', region: '🌐' };
 
 interface Props {
   placeholder: string;

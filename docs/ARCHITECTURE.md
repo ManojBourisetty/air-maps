@@ -144,3 +144,34 @@ deviation) and pushes reroutes when a corridor closes or a conflict is predicted
 
 The MVP is a monorepo (npm workspaces, TypeScript everywhere) so the **same routing and
 geometry code runs in the server and the browser**.
+
+## 7. Worldwide deployment and every vehicle class
+
+Added after the [market analysis](MARKET_ANALYSIS.md): no competitor covers every country or every vehicle.
+
+* **Region registry.** Each city is a `Region` with bounds, time zone, locale, jurisdiction, data source
+  and a `dataValidUntil` date. Airport control zones are generated from airport size. Sky corridors
+  are **generated** from vertiport locations (k‑nearest neighbours plus a minimum spanning tree), so
+  onboarding a new city only needs its places and rules.
+* **Jurisdiction profiles** (FAA, UK CAA, EASA, GCAA, CAAS, JCAB, DGCA, CAAC, ANAC, CASA, KCAA) hold the
+  drone height limit, Remote ID rule, authorisation system, UAM programme and altitude unit. They drive
+  "Can I fly here?" and switch the UI to metric where the local system uses metres.
+* **Per‑region runtimes.** Every region has its own simulator, weather, slots, intent book and history.
+  In production each region maps to a stream‑processing partition deployed **in‑country** where data
+  residency demands it (e.g. China, India). A thin global layer carries rockets, launch hazard areas
+  and region summaries. WebSocket clients subscribe to one region, or to the world view.
+* **Routing by vehicle class** (`VehicleProfile.routing`):
+  * `corridor` (drone, eVTOL, helicopter, flying car): the 3‑D corridor A\* within a city. Flying cars
+    and passengers get **access legs** (drive / walk / direct) from any `@lat,lon` point.
+  * `airway` (light aircraft, business jets, airliners): a worldwide great‑circle planner. It detours
+    around blocking airspace (including launch hazard areas) and handles the antimeridian.
+  * `none` (rockets, balloons, gliders, airships): tracked and separated from other traffic, but not routed.
+* **Strategic deconfliction.** A 4‑D intent book reserves corridor × layer × minute slots for every planned
+  flight, and the router steers new flights around full slots. Conformance monitoring compares each
+  track with its filed route.
+* **Space traffic.** Launch sites worldwide and a launch scheduler publish hazard areas (from −8 to +12 min
+  around liftoff). These block routing and are drawn on the map, the public version of what the FAA's
+  Space Data Integrator gives ATC.
+* **Trust.** Every airspace item carries `source` and `validUntil`. The UI shows provenance and warns
+  before regional data expires, a lesson from Drone Assist going stale when Altitude Angel collapsed.
+  Open GeoJSON export avoids lock‑in.

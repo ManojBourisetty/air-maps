@@ -15,10 +15,12 @@ export function FlightPanel(props: {
   region: RegionData;
   units: Units;
   following: boolean;
+  watching: boolean;
+  onWatch(on: boolean): void;
   onFollow(on: boolean): void;
   onPlace(id: string): void;
 }) {
-  const t = props.snapshot?.tracks.find((x) => x.id === props.id);
+  const t = props.snapshot?.tracks.find((x) => x.id === props.id) ?? props.snapshot?.global.rockets.find((x) => x.id === props.id);
   if (!t) {
     return (
       <div className="panel-body">
@@ -67,6 +69,12 @@ export function FlightPanel(props: {
         <button className={`pill ${props.following ? 'primary' : ''}`} onClick={() => props.onFollow(!props.following)}>
           {props.following ? '◉ Following' : '◎ Follow'}
         </button>
+        {t.vehicle !== 'rocket' && (
+          <button className={`pill ${props.watching ? 'primary' : ''}`} onClick={() => props.onWatch(!props.watching)}
+            title="Browser notification when this flight lands">
+            {props.watching ? '🔔 Watching' : '🔕 Notify on arrival'}
+          </button>
+        )}
       </div>
 
       <section>
@@ -75,6 +83,8 @@ export function FlightPanel(props: {
           <dt>Source</dt><dd>{t.source.toUpperCase()}</dd>
           <dt>Trust</dt><dd>{TRUST[t.trust]}</dd>
           <dt>Data age</dt><dd className={age > 15 ? 'error' : ''}>{age.toFixed(1)} s</dd>
+          {t.onRoad && <><dt>Mode</dt><dd>Driving on roads</dd></>}
+          {t.region && <><dt>Region</dt><dd>{t.region}</dd></>}
           {t.corridor && <><dt>Corridor</dt><dd>{props.region.corridors.find((c) => c.key === t.corridor)?.name}</dd></>}
         </dl>
       </section>

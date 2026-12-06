@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
 import { congestionLabel, type Route, type RoutePreference, type VehicleType } from '@air-maps/core';
 import { api, type RegionData } from '../api';
-import { fmt, type Units } from '../units';
+import { fmt, VEHICLE_EMOJI, type Units } from '../units';
 import { ProfileChart } from './ProfileChart';
 import { SearchBox } from './SearchBox';
 
-const VEHICLES: { id: VehicleType; icon: string; label: string }[] = [
-  { id: 'evtol', icon: '🛩️', label: 'Air taxi' },
-  { id: 'drone', icon: '🛸', label: 'Drone' },
-  { id: 'helicopter', icon: '🚁', label: 'Helicopter' },
+/** City vehicles route on sky corridors; planes and jets route worldwide airport-to-airport. */
+const VEHICLES: { id: VehicleType; label: string }[] = [
+  { id: 'evtol', label: 'Air taxi' },
+  { id: 'drone', label: 'Drone' },
+  { id: 'helicopter', label: 'Heli' },
+  { id: 'flying-car', label: 'Flying car' },
+  { id: 'light', label: 'Plane' },
+  { id: 'bizjet', label: 'Bizjet' },
+  { id: 'airliner', label: 'Airliner' },
 ];
+const AIRWAY: VehicleType[] = ['light', 'bizjet', 'airliner'];
 const PREFS: { id: RoutePreference; label: string }[] = [
   { id: 'fastest', label: 'Fastest' },
   { id: 'least-congested', label: 'Least congested' },
@@ -35,11 +41,16 @@ export function DirectionsPanel(props: {
   onSelect(i: number): void;
   units: Units;
   onStart(route: Route): void;
+  pin?: { lat: number; lon: number };
 }) {
   const { state, routes } = props;
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
-  const placeName = (id?: string) => props.region.places.find((p) => p.id === id)?.name ?? '';
+  const [names, setNames] = useState<Record<string, string>>({});
+  const placeName = (id?: string) =>
+    !id ? '' : id.startsWith('@') ? `📍 Dropped pin (${id.slice(1)})` : (props.region.places.find((p) => p.id === id)?.name ?? names[id] ?? id);
+  const airway = AIRWAY.includes(state.vehicle);
+  const pinId = props.pin ? `@${props.pin.lat.toFixed(4)},${props.pin.lon.toFixed(4)}` : undefined;
 
   useEffect(() => {
     if (!state.from || !state.to) return props.onRoutes([]);
@@ -59,11 +70,11 @@ export function DirectionsPanel(props: {
 
   return (
     <div className="panel-body directions">
-      <div className="vehicle-tabs" role="tablist">
+      <div className="vehicle-tabs wrap" role="tablist">
         {VEHICLES.map((v) => (
           <button key={v.id} role="tab" aria-selected={state.vehicle === v.id} className={state.vehicle === v.id ? 'on' : ''}
             onClick={() => props.onState({ ...state, vehicle: v.id })}>
-            <span>{v.icon}</span>{v.label}
+            <span>{VEHICLE_EMOJI[v.id]}</span>{v.label}
           </button>
         ))}
       </div>
@@ -71,12 +82,20 @@ export function DirectionsPanel(props: {
       <div className="od">
         <div className="od-dots"><i className="o" /><i className="line" /><i className="d" /></div>
         <div className="od-inputs">
-          <SearchBox placesOnly placeholder="Choose starting vertiport" value={placeName(state.from)} onPick={(x) => props.onState({ ...state, from: x.id })} />
-          <SearchBox placesOnly placeholder="Choose destination" value={placeName(state.to)} onPick={(x) => props.onState({ ...state, to: x.id })} />
+          <SearchBox placesOnly placeholder={airway ? 'Departure airport (anywhere)' : 'Start: vertiport or dropped pin'} value={placeName(state.from)}
+            onPick={(x) => (setNames((n) => ({ ...n, [x.id]: x.title })), props.onState({ ...state, from: x.id }))} />
+          <SearchBox placesOnly placeholder={airway ? 'Arrival airport (anywhere)' : 'Destination'} value={placeName(state.to)}
+            onPick={(x) => (setNames((n) => ({ ...n, [x.id]: x.title })), props.onState({ ...state, to: x.id }))} />
         </div>
         <button className="icon-btn swap" aria-label="Swap origin and destination" onClick={() => props.onState({ ...state, from: state.to, to: state.from })}>⇅</button>
       </div>
 
+      {pinId && !airway && (
+        <div className="pin-actions">
+          <button className="pill small" onClick={() => props.onState({ ...state, from: pinId })}>📍 From dropped pin</button>
+          <button className="pill small" onClick={() => props.onState({ ...state, to: pinId })}>📍 To dropped pin</button>
+        </div>
+      )}
       <div className="opts">
         <select value={state.departIn} onChange={(e) => props.onState({ ...state, departIn: Number(e.target.value) })} aria-label="Departure time">
           <option value={0}>Leave now</option>
@@ -91,7 +110,13 @@ export function DirectionsPanel(props: {
 
       {loading && <div className="loading-bar" />}
       {err && <p className="error">{err}</p>}
-      {!state.from || !state.to ? <p className="muted small hint">Pick two vertiports or airports — or click one on the map.</p> : null}
+      {!state.from || !state.to ? (
+        <p className="muted small hint">
+          {airway
+            ? 'Planes and jets fly airport-to-airport anywhere in the world on great-circle routes, detouring around restricted airspace.'
+            : 'Air taxis, drones, helicopters and flying cars fly sky corridors within a city. Right-click the map to drop a pin for door-to-door trips.'}
+        </p>
+      ) : null}
 
       <ul className="route-options">
         {routes.map((rt, i) => (
@@ -106,9 +131,9 @@ export function DirectionsPanel(props: {
               </div>
               <div className="ro-tags">
                 <span className={`tag load-${congestionLabel(rt.congestion).toLowerCase()}`}>{congestionLabel(rt.congestion)} traffic</span>
-                <span className="tag">⚡ {Math.round(rt.energyPct)}%</span>
+                {!airway && <span className="tag">⚡ {Math.round(rt.energyPct)}%</span>}
                 <span className="tag">↑ {fmt.alt(rt.maxAltFt, props.units)}</span>
-                {rt.warnings.map((w) => <span key={w.code} className="tag warn" title={w.message}>⚠ {w.code.replace('-', ' ')}</span>)}
+                {rt.warnings.map((w) => <span key={w.code} className="tag warn" title={w.message}>⚠ {w.code.replaceAll('-', ' ')}</span>)}
               </div>
               <div className="ro-time">Arrive {fmt.clock(rt.arriveAt)}</div>
             </button>
@@ -118,7 +143,7 @@ export function DirectionsPanel(props: {
 
       {r && (
         <>
-          <button className="pill primary start" onClick={() => props.onStart(r)}>▲ Start</button>
+          {!airway && <button className="pill primary start" onClick={() => props.onStart(r)}>▲ Start</button>}
           <section>
             <h3>Vertical profile</h3>
             <ProfileChart profile={r.profile} units={props.units} />
@@ -144,8 +169,8 @@ export function DirectionsPanel(props: {
             <h3>Steps</h3>
             <ol className="steps">
               {r.legs.map((l, i) => (
-                <li key={i}>
-                  <div>{l.instruction}</div>
+                <li key={i} className={`leg-${l.mode}`}>
+                  <div>{l.mode === 'drive' ? '🚗 ' : l.mode === 'ground' ? '🚶 ' : ''}{l.instruction}</div>
                   <small className="muted">{fmt.dist(l.distanceNm, props.units)} · {fmt.duration(l.durationSec)} · {fmt.alt(l.layerFt, props.units)} · {congestionLabel(l.congestion)}</small>
                 </li>
               ))}

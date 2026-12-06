@@ -22,6 +22,20 @@ export function AlertsPanel({ snapshot, units, onPick }: { snapshot: LiveSnapsho
           </li>
         ))}
       </ul>
+      <h2>Off-route aircraft</h2>
+      <p className="muted small">Conformance monitoring: aircraft that have drifted outside their filed 4-D route (UTM-style).</p>
+      {!(snapshot?.conformance.length) && <p className="empty">✓ All flights conforming</p>}
+      <ul className="alert-list">
+        {(snapshot?.conformance ?? []).map((c) => (
+          <li key={c.id}>
+            <button className="alert-item conformance" onClick={() => onPick(c.id, c.lat, c.lon)}>
+              <span className="sev">⟿ Non-conforming</span>
+              <b>{c.callsign}</b>
+              <small>{fmt.dist(c.lateralNm, units)} off route · {fmt.alt(c.verticalFt, units)} off altitude</small>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

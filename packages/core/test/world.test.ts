@@ -128,7 +128,7 @@ describe('strategic deconfliction (4-D intents)', () => {
     const [first] = planRoutes(req, ctx);
     const key = first.legs.find((l) => l.corridor === 'WBB-OKD')!;
     const cap = ctx.graph.corridors.get('WBB-OKD')!.capacityPerLayer;
-    for (let i = 0; i < cap; i++) ctx.intents.reserve(first, `other-${i}`);
+    for (let i = 0; i < cap; i++) ctx.intents!.reserve(first, `other-${i}`);
     const [second] = planRoutes(req, ctx);
     const sameSlot = second.legs.find((l) => l.corridor === key.corridor && l.layerFt === key.layerFt);
     expect(sameSlot === undefined || second.warnings.some((w) => w.code === 'intent-conflict')).toBe(true);

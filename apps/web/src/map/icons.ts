@@ -58,6 +58,52 @@ const SHAPES: Record<string, (c: CanvasRenderingContext2D, color: string) => voi
     c.beginPath(); c.arc(0, -4, 16, 0, Math.PI * 2);
     c.strokeStyle = color; c.lineWidth = 2; c.setLineDash([4, 3]); c.stroke();
   },
+  bizjet: (c, color) =>
+    outlined(c, color, () => {
+      c.moveTo(0, -19); c.lineTo(2.5, -12); c.lineTo(2.5, -2); c.lineTo(15, 6); c.lineTo(15, 9); c.lineTo(2.5, 5);
+      c.lineTo(2.5, 12); c.lineTo(7, 17); c.lineTo(7, 19); c.lineTo(0, 17); c.lineTo(-7, 19); c.lineTo(-7, 17);
+      c.lineTo(-2.5, 12); c.lineTo(-2.5, 5); c.lineTo(-15, 9); c.lineTo(-15, 6); c.lineTo(-2.5, -2); c.lineTo(-2.5, -12); c.closePath();
+    }),
+  light: (c, color) =>
+    outlined(c, color, () => {
+      c.moveTo(0, -16); c.lineTo(2.5, -12); c.lineTo(2.5, -8); c.lineTo(19, -8); c.lineTo(19, -3); c.lineTo(2.5, -3);
+      c.lineTo(1.5, 11); c.lineTo(7, 12); c.lineTo(7, 16); c.lineTo(-7, 16); c.lineTo(-7, 12); c.lineTo(-1.5, 11);
+      c.lineTo(-2.5, -3); c.lineTo(-19, -3); c.lineTo(-19, -8); c.lineTo(-2.5, -8); c.lineTo(-2.5, -12); c.closePath();
+    }),
+  'flying-car': (c, color) => {
+    outlined(c, color, () => {
+      c.roundRect(-7, -15, 14, 30, 5);
+      c.rect(-15, -2, 30, 4);
+    });
+    for (const [x, y] of [[-14, -10], [14, -10], [-14, 10], [14, 10]]) outlined(c, color, () => c.arc(x, y, 4, 0, Math.PI * 2));
+    c.fillStyle = '#fff';
+    c.fillRect(-4.5, -11, 9, 5);
+  },
+  rocket: (c, color) => {
+    outlined(c, color, () => {
+      c.moveTo(0, -21); c.quadraticCurveTo(6, -12, 5, 8); c.lineTo(10, 16); c.lineTo(4, 14); c.lineTo(-4, 14); c.lineTo(-10, 16);
+      c.lineTo(-5, 8); c.quadraticCurveTo(-6, -12, 0, -21); c.closePath();
+    });
+    c.fillStyle = '#ffab00';
+    c.beginPath(); c.moveTo(-3, 15); c.lineTo(0, 23); c.lineTo(3, 15); c.fill();
+  },
+  balloon: (c, color) => {
+    outlined(c, color, () => c.arc(0, -3, 13, 0, Math.PI * 2));
+    c.strokeStyle = '#fff'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, -16); c.lineTo(0, 10); c.moveTo(-13, -3); c.lineTo(13, -3); c.stroke();
+    outlined(c, color, () => c.rect(-3, 13, 6, 5));
+  },
+  glider: (c, color) =>
+    outlined(c, color, () => {
+      c.moveTo(0, -12); c.lineTo(1.5, -6); c.lineTo(22, -5); c.lineTo(22, -2); c.lineTo(1.5, -2);
+      c.lineTo(1, 13); c.lineTo(6, 14); c.lineTo(6, 16); c.lineTo(-6, 16); c.lineTo(-6, 14); c.lineTo(-1, 13);
+      c.lineTo(-1.5, -2); c.lineTo(-22, -2); c.lineTo(-22, -5); c.lineTo(-1.5, -6); c.closePath();
+    }),
+  airship: (c, color) =>
+    outlined(c, color, () => {
+      c.ellipse(0, -2, 7, 17, 0, 0, Math.PI * 2);
+      c.moveTo(0, 12); c.lineTo(8, 19); c.lineTo(-8, 19); c.closePath();
+    }),
 };
 
 export function addAircraftIcons(map: MlMap) {

@@ -94,7 +94,7 @@ special airworthiness certificate. Klein Vision's AirCar status is reported inco
 | M9 | **Rockets and launch hazard areas on the public map** | FAA SDI (ATC only) | Launch sites worldwide, scheduled launches, hazard areas that close airspace for routing | ✅ (simulated schedule) |
 | M10 | **History and playback** | AirNav Radar, Flightradar24 (paid) | 30‑min replay slider (free) | ✅ |
 | M11 | **Airport/vertiport boards** | Flightradar24, FlightAware | Arrivals and departures list on each place card | ✅ |
-| M12 | **Alerts and notifications** | Trackers | Watch a flight → browser notification on landing or traffic conflict | ✅ |
+| M12 | **Alerts and notifications** | Trackers | Watch a flight → browser notification when it lands | ✅ |
 | M13 | **Stale data you can't detect** (Drone Assist after Altitude Angel collapsed) | Everyone | Source and "valid until" date on every airspace item; expiry banner; per‑source health | ✅ |
 | M14 | **Vendor lock‑in / data portability** | Most | Open GeoJSON export of airspace, corridors and hazards; pluggable source adapters | ✅ |
 | M15 | Congestion per altitude layer, vertiport capacity, slot booking | Nobody publicly | Already built in the MVP | ✅ |

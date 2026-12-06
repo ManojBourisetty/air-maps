@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import type { Basemap, Layers } from '../map/MapView';
+import { LANGS, setLang, useI18n, type Lang } from '../i18n';
 
 const LABELS: Record<keyof Layers, string> = {
   traffic: 'Live traffic',
   congestion: 'Sky corridors & congestion',
   airspace: 'Airspace & restrictions',
   weather: 'Weather',
-  places: 'Vertiports & airports',
+  places: 'Vertiports, airports & spaceports',
+  hazards: 'Ground hazards (hospitals, stadiums…)',
 };
 
 export function LayersControl(props: {
@@ -17,6 +19,7 @@ export function LayersControl(props: {
   onBasemap(b: Basemap): void;
 }) {
   const [open, setOpen] = useState(false);
+  const { lang, t } = useI18n();
   return (
     <div className="layers-ctl">
       {open && (
@@ -37,6 +40,10 @@ export function LayersControl(props: {
             ))}
           </div>
           <small className="muted">Showing: {props.resolved ?? '…'} map</small>
+          <h4>Language</h4>
+          <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} aria-label="Language">
+            {(Object.keys(LANGS) as Lang[]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
+          </select>
           <h4>Congestion</h4>
           <div className="legend">
             <span><i style={{ background: '#1e8e3e' }} />Light</span>
@@ -48,7 +55,7 @@ export function LayersControl(props: {
       )}
       <button className="layers-btn card" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="layers-thumb">◧</span>
-        Layers
+        {t('layers')}
       </button>
     </div>
   );
