@@ -1,5 +1,6 @@
 import {
   bayArea,
+  canIFlyHere,
   buildGraph,
   checkConformance,
   computeCongestion,
@@ -9,6 +10,9 @@ import {
   world,
   type Airspace,
   type ConformanceAlert,
+  type FlyCheck,
+  type Jurisdiction,
+  type VehicleType,
   type GlobalLayer,
   type LiveSnapshot,
   type Place,
@@ -20,6 +24,8 @@ import {
 import { Catalog } from './catalog.ts';
 import { LaunchScheduler } from './launches.ts';
 import { ReadsbSource } from './live/adsb.ts';
+import { FaaAirspace, inUS, OfficialAirspace, OpenAipProvider } from './live/airspace.ts';
+import { IngestSource, RemoteIdNetworkSource } from './live/remoteid.ts';
 import { Terrain } from './live/terrain.ts';
 import { TfrFeed } from './live/tfr.ts';
 import { LiveWeather, SimWeather, type WeatherProvider } from './live/weather.ts';
@@ -29,6 +35,23 @@ import type { TrafficSource } from './sources/types.ts';
 import { WeatherModel } from './weather.ts';
 
 const STALE_DROP_MS = 60_000;
+/** Classes with no public feed today: simulated in hybrid mode until real data (Remote ID / operators) arrives. */
+const SIM_ONLY: readonly VehicleType[] = ['evtol', 'drone', 'flying-car'];
+
+/** Shows a global source's tracks only inside one region (start/stop are owned by the engine). */
+class RegionFilter implements TrafficSource {
+  constructor(private src: TrafficSource, private b: [number, number, number, number]) {}
+  get id() { return this.src.id; }
+  get label() { return this.src.label; }
+  start() {}
+  stop() {}
+  tracks() {
+    const [w, s, e, n] = this.b;
+    return this.src.tracks().filter((t) => t.lon >= w && t.lon <= e && t.lat >= s && t.lat <= n);
+  }
+  status() { return this.src.status(); }
+  detail() { return this.src.detail?.(); }
+}
 const HISTORY_EVERY_MS = 5_000;
 const HISTORY_SPAN_MS = 30 * 60_000;
 
@@ -38,6 +61,10 @@ export interface EngineOptions {
   /** Limit which regions run (default: all). */
   regions?: string[];
   simTargets?: ConstructorParameters<typeof Simulator>[0]['targets'];
+  /** Network Remote ID display client (ASTM F3411) — usually built from the INTERUSS_* settings. */
+  remoteId?: RemoteIdNetworkSource;
+  /** Official airspace providers (default: FAA + OpenAIP outside sim mode; null disables). */
+  airspace?: OfficialAirspace | null;
   /** Extra sources per region id (e.g. OpenSky ADS-B). */
   extraSources?: Record<string, TrafficSource[]>;
   /**
@@ -81,6 +108,11 @@ export class RegionRuntime {
   readonly id: string;
   readonly mode: DataMode;
   private congestion: Record<string, number> = {};
+  /** Official airspace for the whole region, replacing curated zones once loaded. */
+  official?: { zones: Airspace[]; label: string; at: number };
+  private officialError = '';
+  private officialTimer?: NodeJS.Timeout;
+  officialReady?: Promise<void>;
   private last?: Omit<LiveSnapshot, 'global'>;
   private history: Omit<LiveSnapshot, 'global'>[] = [];
   private lastHistoryAt = 0;
@@ -113,15 +145,27 @@ export class RegionRuntime {
       });
     }
     this.mode = mode;
-    this.sources = [this.simulator, ...(this.adsb ? [this.adsb] : []), ...(opts.extraSources?.[this.id] ?? [])];
+    const within = (src: TrafficSource) => new RegionFilter(src, data.region.bounds);
+    this.sources = [
+      this.simulator,
+      ...(this.adsb ? [this.adsb] : []),
+      within(engine.ingest),
+      ...(engine.remoteId ? [within(engine.remoteId)] : []),
+      ...(opts.extraSources?.[this.id] ?? []),
+    ];
   }
 
   get jurisdiction() {
     return JURISDICTIONS[this.data.region.jurisdiction];
   }
 
+  /** Curated/demo zones are replaced by the authority's data when it is available for this region. */
+  baseAirspace(): Airspace[] {
+    return this.official ? this.official.zones : this.staticAirspace;
+  }
+
   airspaces(t = this.now()): Airspace[] {
-    return [...this.staticAirspace, ...this.weather.cells(t), ...this.engine.launchAreasNear(this.data.region.bounds), ...this.engine.tfrsIn(this.data.region.bounds)];
+    return [...this.baseAirspace(), ...this.weather.cells(t), ...this.engine.launchAreasNear(this.data.region.bounds), ...this.engine.tfrsIn(this.data.region.bounds)];
   }
 
   routingContext(): RoutingContext {
@@ -138,14 +182,46 @@ export class RegionRuntime {
     };
   }
 
+  /** Load official airspace for the region (refreshed every 12 h; failures keep the last good copy). */
+  loadOfficial(): Promise<void> {
+    const provider = this.engine.airspace;
+    if (!provider) return Promise.resolve();
+    const [w, s, e, n] = this.data.region.bounds;
+    if (!provider.providerFor((s + n) / 2, (w + e) / 2)) return Promise.resolve();
+    this.officialReady = provider
+      .inBounds(this.data.region.bounds)
+      .then(({ zones, provider: p }) => {
+        if (p) this.official = { zones, label: p.label, at: this.now() };
+        this.officialError = '';
+      })
+      .catch((e) => {
+        this.officialError = (e as Error).message;
+      });
+    return this.officialReady;
+  }
+
+  airspaceSource() {
+    const covered = this.engine.airspace?.providerFor(this.data.region.center.lat, this.data.region.center.lon);
+    if (this.official) return { id: 'airspace', label: `Airspace: ${this.official.label}`, status: 'ok' as const, tracks: 0, detail: `${this.official.zones.length} official zones` };
+    if (covered) return { id: 'airspace', label: `Airspace: ${covered.label}`, status: 'offline' as const, tracks: 0, detail: this.officialError || 'Loading official airspace…' };
+    return {
+      id: 'airspace', label: 'Airspace: curated (unverified)', status: 'degraded' as const, tracks: 0,
+      detail: this.mode === 'sim' ? 'Demo mode' : 'No official dataset configured for this country — set OPENAIP_API_KEY. "Can I fly here?" will not show a clear verdict.',
+    };
+  }
+
   start() {
     for (const s of this.sources) s.start();
     this.weather.start();
+    void this.loadOfficial();
+    this.officialTimer = setInterval(() => void this.loadOfficial(), 12 * 3600_000);
+    this.officialTimer.unref();
   }
 
   stop() {
     for (const s of this.sources) s.stop();
     this.weather.stop();
+    clearInterval(this.officialTimer);
   }
 
   /** Hybrid mode: if real ADS-B is down for 2 minutes, the simulator backfills those classes (clearly labelled). */
@@ -156,6 +232,15 @@ export class RegionRuntime {
     if (!down) this.adsbDownSince = 0;
     const want = this.adsbDownSince && now - this.adsbDownSince > ADSB_BACKFILL_MS;
     this.simulator.setTargets(Object.fromEntries(REAL_CLASSES.map((v) => [v, want ? this.simulator.defaultTargets[v] : 0])));
+  }
+
+  /** Real drones / air taxis / flying cars (Remote ID, operators) replace their simulated counterparts. */
+  private replaceSimulated(tracks: Track[]) {
+    if (this.mode === 'sim') return;
+    const real = new Set(tracks.filter((t) => t.source !== 'sim' && SIM_ONLY.includes(t.vehicle)).map((t) => t.vehicle));
+    if (!real.size) return;
+    this.simulator.setTargets(Object.fromEntries([...real].map((v) => [v, 0])));
+    this.simulator.label = `Simulated ${SIM_ONLY.filter((v) => !real.has(v as VehicleType)).join(', ') || 'none'} (real data for ${[...real].join(', ')})`;
   }
 
   tick(): Omit<LiveSnapshot, 'global'> {
@@ -172,6 +257,7 @@ export class RegionRuntime {
         tracks.push(t);
       }
     }
+    this.replaceSimulated(tracks);
     this.congestion = computeCongestion(tracks, this.data.corridors);
 
     // Conformance monitoring: compare each flight with its filed route.
@@ -215,6 +301,7 @@ export class RegionRuntime {
           tracks: tracks.filter((t) => (s.id === 'sim' ? t.source === 'sim' : t.source !== 'sim')).length,
         })),
         { id: 'weather', label: this.weather.label, status: this.weather.status(), tracks: 0 },
+        this.airspaceSource(),
       ],
     };
     if (now - this.lastHistoryAt >= HISTORY_EVERY_MS) {
@@ -274,13 +361,20 @@ export class LiveEngine {
   readonly mode: DataMode;
   readonly catalog = new Catalog();
   readonly terrain: Terrain | null;
+  readonly airspace: OfficialAirspace | null;
+  /** Remote ID receivers and operator telemetry (all regions). */
+  readonly ingest: IngestSource;
+  readonly remoteId?: RemoteIdNetworkSource;
   private now: () => number;
   private globalLayer?: GlobalLayer;
 
   constructor(opts: EngineOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.mode = opts.dataMode ?? 'sim';
+    this.ingest = new IngestSource(this.now);
+    this.remoteId = opts.remoteId;
     this.terrain = opts.terrain !== undefined ? opts.terrain : this.mode === 'sim' ? null : new Terrain();
+    this.airspace = opts.airspace !== undefined ? opts.airspace : this.mode === 'sim' ? null : new OfficialAirspace([new FaaAirspace(), new OpenAipProvider()]);
     this.launches = new LaunchScheduler(this.now, opts.random, undefined, this.mode === 'sim' ? 'sim' : 'live');
     if (this.mode !== 'sim') this.tfr = new TfrFeed();
     for (const data of world.REGIONS) {
@@ -320,10 +414,42 @@ export class LiveEngine {
   /** All airspace on Earth we know about — for worldwide fixed-wing planning. */
   allAirspace(): Airspace[] {
     return [
-      ...[...this.regions.values()].flatMap((r) => [...r.staticAirspace, ...r.weather.cells(this.now())]),
+      ...[...this.regions.values()].flatMap((r) => [...r.baseAirspace(), ...r.weather.cells(this.now())]),
       ...this.launches.areas(),
       ...(this.tfr?.areas() ?? []),
     ];
+  }
+
+  jurisdictionAt(p: { lat: number; lon: number }): Jurisdiction | undefined {
+    return this.regionAt(p)?.jurisdiction ?? (inUS(p.lat, p.lon) ? JURISDICTIONS.FAA : undefined);
+  }
+
+  /**
+   * The single "can I fly here?" used by the API, routes and authorizations: official airspace (FAA / OpenAIP) when
+   * available, plus live TFRs, launch hazard areas and weather. Without official data the verdict can't be "clear".
+   */
+  async checkPoint(p: { lat: number; lon: number }, altFt: number, vehicle: VehicleType, t = this.now()): Promise<FlyCheck> {
+    const r = this.regionAt(p);
+    const timeout = <T,>(x: Promise<T>, ms: number) => Promise.race([x, new Promise<undefined>((res) => setTimeout(() => res(undefined), ms))]).catch(() => undefined);
+    const [official, groundFt] = await Promise.all([
+      this.airspace ? timeout(this.airspace.at(p.lat, p.lon), 15_000) : Promise.resolve(undefined),
+      this.terrain ? timeout(this.terrain.elevationFt(p.lat, p.lon), 4000) : Promise.resolve(undefined),
+    ]);
+    const verified = official?.coverage === 'verified';
+    const base = verified ? official!.zones : (r?.baseAirspace() ?? []);
+    const dynamic = [...(r ? r.weather.cells(t) : []), ...this.launches.areas(), ...(this.tfr?.areas() ?? [])];
+    const res = canIFlyHere(p, altFt, vehicle, {
+      airspaces: [...base, ...dynamic], hazards: r?.data.hazards ?? [], jurisdiction: this.jurisdictionAt(p), region: r?.id, t,
+      groundFt, coverage: verified ? 'verified' : 'unverified', airspaceSources: official?.sources,
+    });
+    if (official?.error) res.reasons.push(official.error);
+    if (verified && inUS(p.lat, p.lon) && this.tfr && this.tfr.status() !== 'ok') {
+      res.reasons.push('Live FAA TFR feed is unavailable — check tfr.faa.gov before flying');
+      if (res.verdict === 'ok') res.verdict = 'caution';
+    }
+    if (!r) res.reasons.push('Outside Air Maps city coverage — ground hazards and vertiports are not mapped here');
+    if (groundFt !== undefined) res.groundElevationFt = groundFt;
+    return res;
   }
 
   allPlaces(): Place[] {
@@ -333,6 +459,7 @@ export class LiveEngine {
   start() {
     this.launches.start();
     this.tfr?.start();
+    this.remoteId?.start();
     for (const r of this.regions.values()) r.start();
     this.tick();
   }
@@ -341,6 +468,7 @@ export class LiveEngine {
     for (const r of this.regions.values()) r.stop();
     this.launches.stop();
     this.tfr?.stop();
+    this.remoteId?.stop();
   }
 
   tick() {

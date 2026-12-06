@@ -182,6 +182,11 @@ export function App() {
     (lat: number, lon: number, zoom: number) => {
       if (!world) return;
       setWorldView(zoom < WORLD_ZOOM);
+      // Network Remote ID is only served for small views (F3411: ≤ 7 km across), like every RID display app.
+      if (zoom >= 13) {
+        const b = map.current?.bounds();
+        if (b) api.ridView(b).catch(() => undefined);
+      }
       if (zoom < WORLD_ZOOM) return;
       const hit = world.regions.find((r) => lon >= r.bounds[0] && lat >= r.bounds[1] && lon <= r.bounds[2] && lat <= r.bounds[3]);
       if (hit && hit.id !== region?.region.id) loadRegion(hit.id);

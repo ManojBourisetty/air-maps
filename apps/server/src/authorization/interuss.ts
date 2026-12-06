@@ -50,20 +50,22 @@ export function toVolume4D(v: OperationVolume) {
 
 interface OirRef { id: string; ovn?: string; manager: string; uss_base_url: string; time_start: { value: string }; time_end: { value: string } }
 
-export class InterUssClient {
-  private token?: { value: string; exp: number };
-  constructor(readonly cfg: InterUssConfig) {}
+/** OAuth2 tokens for DSS / USS calls, cached per scope (production client-credentials or InterUSS dummy-oauth). */
+export class UtmAuth {
+  private tokens = new Map<string, { value: string; exp: number }>();
+  constructor(readonly cfg: Pick<InterUssConfig, 'authUrl' | 'authMode' | 'clientId' | 'clientSecret'>, readonly issuer = 'air-maps') {}
 
-  private async auth(): Promise<string> {
-    if (this.token && this.token.exp > Date.now() + 30_000) return this.token.value;
-    const audience = new URL(this.cfg.dssUrl).hostname;
+  async token(scope: string, audience: string): Promise<string> {
+    const key = `${scope} ${audience}`;
+    const hit = this.tokens.get(key);
+    if (hit && hit.exp > Date.now() + 30_000) return hit.value;
     let body: { access_token: string; expires_in?: number };
     if (this.cfg.authMode === 'dummy') {
       const u = new URL(this.cfg.authUrl);
       u.searchParams.set('grant_type', 'client_credentials');
-      u.searchParams.set('scope', SCOPE);
+      u.searchParams.set('scope', scope);
       u.searchParams.set('intended_audience', audience);
-      u.searchParams.set('issuer', 'air-maps');
+      u.searchParams.set('issuer', this.issuer);
       body = (await (await fetchWithRetry(u.toString(), { timeoutMs: 8000 })).json()) as typeof body;
     } else {
       body = (await (
@@ -71,12 +73,23 @@ export class InterUssClient {
           method: 'POST',
           timeoutMs: 8000,
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ grant_type: 'client_credentials', scope: SCOPE, audience, client_id: this.cfg.clientId ?? '', client_secret: this.cfg.clientSecret ?? '' }),
+          body: new URLSearchParams({ grant_type: 'client_credentials', scope, audience, client_id: this.cfg.clientId ?? '', client_secret: this.cfg.clientSecret ?? '' }),
         })
       ).json()) as typeof body;
     }
-    this.token = { value: body.access_token, exp: Date.now() + (body.expires_in ?? 300) * 1000 };
-    return this.token.value;
+    this.tokens.set(key, { value: body.access_token, exp: Date.now() + (body.expires_in ?? 300) * 1000 });
+    return body.access_token;
+  }
+}
+
+export class InterUssClient {
+  readonly authz: UtmAuth;
+  constructor(readonly cfg: InterUssConfig) {
+    this.authz = new UtmAuth(cfg);
+  }
+
+  private auth(): Promise<string> {
+    return this.authz.token(SCOPE, new URL(this.cfg.dssUrl).hostname);
   }
 
   private async call<T>(method: string, path: string, json?: unknown): Promise<T> {

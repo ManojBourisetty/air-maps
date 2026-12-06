@@ -95,41 +95,46 @@ export class AuthorizationService {
     return this.store.get<AuthorizationRecord>(KIND, id);
   }
 
-  precheck(req: AuthorizationRequest) {
+  async precheck(req: AuthorizationRequest) {
     const reasons = new Set<string>();
     let worst: FlyCheck['verdict'] = 'ok';
     let region: string | undefined;
     let jurisdiction: FlyCheck['jurisdiction'];
+    let verified = true;
+    let uasCeilingFt: number | undefined;
     for (const v of req.volumes) {
       const ring = v.polygon.slice(0, -1);
       const c = { lon: ring.reduce((s, p) => s + p[0], 0) / ring.length, lat: ring.reduce((s, p) => s + p[1], 0) / ring.length };
-      const r = this.engine.regionAt(c);
-      region ??= r?.id;
-      const zones = r ? r.airspaces(v.start) : this.engine.allAirspace();
+      region ??= this.engine.regionAt(c)?.id;
+      // Centre + every vertex, each against official airspace (FAA facility map grid, classes, SUA, TFRs…).
       const probes = [c, ...ring.map(([lon, lat]) => ({ lat, lon }))];
-      for (const p of probes) {
-        const res = canIFlyHere(p, v.ceilingFt, req.vehicle, { airspaces: zones, hazards: r?.data.hazards ?? [], jurisdiction: r?.jurisdiction, region: r?.id, t: v.start });
+      const results = await Promise.all(probes.map((p) => this.engine.checkPoint(p, v.ceilingFt, req.vehicle, v.start)));
+      for (const res of results) {
         jurisdiction ??= res.jurisdiction;
+        if (res.coverage !== 'verified') verified = false;
+        if (res.uasCeilingFt !== undefined) uasCeilingFt = Math.min(uasCeilingFt ?? Infinity, res.uasCeilingFt);
         if (RANK[res.verdict] > RANK[worst]) worst = res.verdict;
         if (res.verdict !== 'ok') res.reasons.forEach((x) => reasons.add(x));
       }
-      if (!r) reasons.add('Outside Air Maps city coverage — airspace data may be incomplete');
     }
-    return { verdict: worst, reasons: [...reasons].slice(0, 12), region, jurisdiction };
+    return { verdict: worst, reasons: [...reasons].slice(0, 12), region, jurisdiction, verified, uasCeilingFt };
   }
 
   async file(owner: string, req: AuthorizationRequest, now = Date.now()): Promise<AuthorizationRecord> {
     validate(req, now);
     const id = randomUUID();
-    const pre = this.precheck(req);
+    const pre = await this.precheck(req);
     const steps: AuthorizationRecord['steps'] = [];
     const drone = req.vehicle === 'drone';
-    const precheckStatus: AuthorizationStatus = pre.verdict === 'prohibited' ? 'prohibited' : pre.verdict === 'authorization' || !drone ? 'handoff' : 'not-required';
+    // "Not required" only on verified official data; anything uncertain goes to the authority.
+    const precheckStatus: AuthorizationStatus =
+      pre.verdict === 'prohibited' ? 'prohibited' : pre.verdict === 'authorization' || !drone || !pre.verified ? 'handoff' : 'not-required';
     steps.push({
       provider: 'Air Maps pre-check', kind: 'precheck', status: precheckStatus, at: now,
       detail: pre.verdict === 'prohibited' ? 'Operation enters prohibited airspace or exceeds local limits'
         : pre.verdict === 'authorization' ? 'Controlled or restricted airspace — authorization required'
-        : drone ? 'Within open-category rules for this jurisdiction' : 'Crewed / passenger operations require ATC flight plan and operator approvals',
+        : drone && !pre.verified ? 'Official airspace data unavailable here — confirm with the national authority'
+        : drone ? 'Within open-category rules for this jurisdiction (verified against official airspace data)' : 'Crewed / passenger operations require ATC flight plan and operator approvals',
     });
 
     let status: AuthorizationStatus = precheckStatus;
@@ -161,7 +166,7 @@ export class AuthorizationService {
     const record: AuthorizationRecord = {
       id, createdAt: now, updatedAt: now, request: req, jurisdiction: pre.jurisdiction?.id, region: pre.region,
       status, steps, reasons: pre.reasons, portal: portal ?? (pre.jurisdiction ? { name: pre.jurisdiction.authority, url: pre.jurisdiction.url } : undefined),
-      application: applicationText(id, req, pre.jurisdiction?.authority),
+      application: applicationText(id, req, pre.jurisdiction?.authority, pre.uasCeilingFt),
     };
     return this.store.put(KIND, owner, record);
   }
@@ -219,7 +224,7 @@ function toV4(v: OperationVolume) {
   };
 }
 
-function applicationText(id: string, req: AuthorizationRequest, authority?: string): string {
+function applicationText(id: string, req: AuthorizationRequest, authority?: string, uasCeilingFt?: number): string {
   const start = Math.min(...req.volumes.map((v) => v.start));
   const end = Math.max(...req.volumes.map((v) => v.end));
   const ceil = Math.max(...req.volumes.map((v) => v.ceilingFt));
@@ -237,6 +242,9 @@ function applicationText(id: string, req: AuthorizationRequest, authority?: stri
     `Date/time (UTC): ${new Date(start).toISOString().replace('T', ' ').slice(0, 16)} – ${new Date(end).toISOString().replace('T', ' ').slice(11, 16)}`,
     `Area: centre ${lat.toFixed(5)}, ${lon.toFixed(5)}; radius ${(radiusNm * 1852).toFixed(0)} m (${req.volumes.length} volume${req.volumes.length > 1 ? 's' : ''})`,
     `Maximum altitude: ${Math.round(ceil)} ft (${Math.round(ceil * 0.3048)} m)`,
+    uasCeilingFt !== undefined
+      ? `UAS facility map ceiling: ${uasCeilingFt} ft AGL — ${ceil <= uasCeilingFt ? 'eligible for automatic (LAANC) authorization' : 'request exceeds the grid: further coordination'}`
+      : '',
     req.purpose ? `Purpose: ${req.purpose}` : '',
   ].filter(Boolean).join('\n');
 }

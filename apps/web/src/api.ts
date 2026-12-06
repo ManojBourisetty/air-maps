@@ -106,6 +106,8 @@ export const api = {
     call<{ booked: SlotWindow }>(`/api/vertiports/${encodeURIComponent(id)}/slots`, { method: 'POST', body: JSON.stringify({ at }) }),
   check: (lat: number, lon: number, altFt: number, vehicle: VehicleType) =>
     call<FlyCheck>(`/api/check?lat=${lat}&lon=${lon}&alt=${altFt}&vehicle=${vehicle}`),
+  /** Ask the server to watch network Remote ID (ASTM F3411) in this view — only allowed when zoomed in. */
+  ridView: (b: [number, number, number, number]) => call<{ watching: boolean }>(`/api/remoteid/view?bounds=${b.map((x) => x.toFixed(5)).join(',')}`),
   radar: () => call<{ radar: RadarInfo | null }>('/api/radar').then((r) => r.radar),
   launches: () => call<{ source: string; launches: LaunchInfo[] }>('/api/launches'),
   fileAuthorization: (req: AreaRequest) =>

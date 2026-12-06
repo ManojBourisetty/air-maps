@@ -10,6 +10,8 @@ import { loadConfig } from './config.ts';
 import { Store } from './db.ts';
 import { LiveEngine } from './engine.ts';
 import { log } from './log.ts';
+import { RemoteIdNetworkSource, RidServiceProvider } from './live/remoteid.ts';
+import { randomUUID } from 'node:crypto';
 import { OpenSkySource } from './sources/opensky.ts';
 import type { TrafficSource } from './sources/types.ts';
 
@@ -23,13 +25,23 @@ for (const id of cfg.openskyRegions) {
   if (r) extraSources[id] = [new OpenSkySource(r.region.bounds)];
 }
 
-const engine = new LiveEngine({ extraSources, regions: cfg.regions, dataMode: cfg.dataMode });
-const store = new Store(cfg.databasePath);
 const utm = interUssConfigFromEnv();
+// Network Remote ID (ASTM F3411) uses the same DSS pool and OAuth server as strategic coordination.
+const remoteId = utm && process.env.REMOTE_ID !== '0' ? new RemoteIdNetworkSource(utm) : undefined;
+const engine = new LiveEngine({ extraSources, regions: cfg.regions, dataMode: cfg.dataMode, remoteId });
+const store = new Store(cfg.databasePath);
+// Publish our users' own drone flights as a Remote ID Service Provider.
+const ridServiceProvider = utm
+  ? new RidServiceProvider(utm, () => [...engine.regions.values()].flatMap((r) => r.snapshot().tracks.filter((t) => t.isOwnship && t.vehicle === 'drone')))
+  : undefined;
+const isaId = randomUUID();
+const ridSync = ridServiceProvider
+  ? setInterval(() => ridServiceProvider.sync(isaId).catch((e) => log.warn('remote id sync failed', { error: (e as Error).message })), 10_000)
+  : undefined;
 const authorizations = new AuthorizationService(engine, store, utm);
 engine.start();
 
-const server = createServer(createApp(engine, { staticDir, authorizations, corsOrigin: cfg.corsOrigin, rateLimitPerMin: cfg.rateLimitPerMin, trustProxy: cfg.trustProxy }));
+const server = createServer(createApp(engine, { staticDir, authorizations, ridServiceProvider, corsOrigin: cfg.corsOrigin, rateLimitPerMin: cfg.rateLimitPerMin, trustProxy: cfg.trustProxy }));
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
 const wss = new WebSocketServer({ server, path: '/live', maxPayload: 4096 });
@@ -103,6 +115,7 @@ function shutdown(signal: string) {
   log.info('shutting down', { signal });
   clearInterval(ticker);
   clearInterval(heartbeat);
+  clearInterval(ridSync);
   for (const ws of clients.keys()) ws.close(1001, 'Server restarting');
   engine.stop();
   server.close(() => {

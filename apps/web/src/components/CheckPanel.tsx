@@ -52,6 +52,12 @@ export function CheckPanel(props: { lat: number; lon: number; units: Units; chil
       {res && v && (
         <>
           <div className={`verdict verdict-${v.cls}`}><span>{v.icon}</span><b>{v.label}</b></div>
+          <div className={`tag ${res.coverage === 'verified' ? 'existing' : 'sim'}`}>
+            {res.coverage === 'verified' ? `✓ Official airspace data: ${(res.airspaceSources ?? []).join(', ')}` : '⚠ Unverified — no official airspace data for this location'}
+          </div>
+          {res.uasCeilingFt !== undefined && (
+            <div className="small">UAS facility map (LAANC) ceiling here: <b>{fmt.alt(res.uasCeilingFt, props.units)} AGL</b></div>
+          )}
           <ul className="reasons">{res.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
           {props.onAuthorize && res.verdict !== 'prohibited' && (
             <button className="pill primary" onClick={() => props.onAuthorize!(vehicle)}>📝 {t('authorize')}</button>

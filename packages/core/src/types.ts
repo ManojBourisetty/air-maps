@@ -93,7 +93,8 @@ export interface Place extends LatLon {
   source?: string;
 }
 
-export type AirspaceType = 'prohibited' | 'restricted' | 'tfr' | 'controlled' | 'weather' | 'launch';
+/** advisory = alert/warning/MOA/danger and part-time areas activated by NOTAM: caution, not blocking. */
+export type AirspaceType = 'prohibited' | 'restricted' | 'tfr' | 'controlled' | 'weather' | 'launch' | 'advisory';
 
 export interface Airspace {
   id: string;
@@ -110,6 +111,18 @@ export interface Airspace {
   /** Provenance (gap M13): where this came from and until when it may be relied on. */
   source?: string;
   validUntil?: number;
+  /** Altitude references of floor / ceiling (default AGL for drones' purposes; official data is usually MSL). */
+  floorRef?: 'AGL' | 'MSL';
+  ceilingRef?: 'AGL' | 'MSL';
+  /** ICAO airspace class (A–G) when known. */
+  airspaceClass?: string;
+  /**
+   * Official UAS grid ceiling (FAA UAS Facility Map / LAANC): altitude AGL up to which automatic authorization is
+   * available. 0 = no automatic authorization in this cell.
+   */
+  uasCeilingFt?: number;
+  /** Comes from an authority's dataset (vs. a curated or demo layer). */
+  official?: boolean;
 }
 
 export type HazardKind = 'school' | 'hospital' | 'stadium' | 'power' | 'prison' | 'wildlife';
@@ -358,6 +371,12 @@ export interface FlyCheck {
   region?: string;
   /** Ground elevation at the point, ft MSL (real terrain data, when available). */
   groundElevationFt?: number;
+  /** Whether official airspace data covered this point: only 'verified' can yield a clear verdict. */
+  coverage?: 'verified' | 'unverified';
+  /** Which official datasets were consulted. */
+  airspaceSources?: string[];
+  /** Automatic-authorization ceiling (LAANC / UAS facility map) at the point, ft AGL, when published. */
+  uasCeilingFt?: number;
 }
 
 // ---------------------------------------------------------------- Flight authorization (gap M17)

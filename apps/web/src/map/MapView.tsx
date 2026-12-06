@@ -26,6 +26,8 @@ export interface MapHandle {
   flyTo(lat: number, lon: number, zoom?: number): void;
   fitPath(path: [number, number, number][]): void;
   toggle3d(): boolean;
+  /** [minLat, minLon, maxLat, maxLon] of the current view. */
+  bounds(): [number, number, number, number] | undefined;
 }
 
 interface Props {
@@ -74,7 +76,7 @@ function addOverlays(map: MlMap) {
   for (const id of ['airspace', 'hazards', 'corridors', 'routes', 'trail', 'alerts', 'tracks']) {
     if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY });
   }
-  const typeColor: any = ['match', ['get', 'type'], 'controlled', '#1a73e8', 'weather', '#ef6c00', 'restricted', '#c5221f', 'launch', '#6a1b9a', '#d93025'];
+  const typeColor: any = ['match', ['get', 'type'], 'controlled', '#1a73e8', 'weather', '#ef6c00', 'restricted', '#c5221f', 'launch', '#6a1b9a', 'advisory', '#b06000', '#d93025'];
   map.addLayer({ id: 'airspace-fill', type: 'fill', source: 'airspace', paint: { 'fill-color': typeColor, 'fill-opacity': ['match', ['get', 'type'], 'controlled', 0.06, 'weather', 0.28, 0.15] } });
   map.addLayer({ id: 'airspace-line', type: 'line', source: 'airspace', paint: { 'line-color': typeColor, 'line-width': 1.5, 'line-dasharray': [3, 2], 'line-opacity': 0.8 } });
   map.addLayer({
@@ -179,6 +181,10 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       path.forEach(([lon, lat]) => b.extend([lon, lat]));
       const wide = window.innerWidth > 720;
       map.fitBounds(b, { padding: { top: 120, bottom: wide ? 80 : window.innerHeight * 0.5, left: wide ? 460 : 40, right: 90 }, duration: 800 });
+    },
+    bounds() {
+      const b = mapRef.current?.getBounds();
+      return b ? [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()] : undefined;
     },
     toggle3d() {
       const map = mapRef.current!;

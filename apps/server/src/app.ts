@@ -2,7 +2,6 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import {
-  canIFlyHere,
   JURISDICTIONS,
   parsePoint,
   planRoutes,
@@ -20,6 +19,8 @@ import { AuthorizationService, ValidationError, volumeAround, volumesFromRoute }
 import { Store } from './db.ts';
 import type { LiveEngine, RegionRuntime } from './engine.ts';
 import { latestRadar } from './live/radar.ts';
+import { parseBroadcastRid, parseTelemetry, type BroadcastRid, type OperatorTelemetry, type RidServiceProvider, type View } from './live/remoteid.ts';
+import { timingSafeEqual } from 'node:crypto';
 import { log } from './log.ts';
 import { minimumSafeAltitudeFt } from './live/terrain.ts';
 
@@ -57,6 +58,15 @@ export interface AppOptions {
   rateLimitPerMin?: number;
   /** Trust X-Forwarded-For (behind a load balancer). */
   trustProxy?: boolean;
+  /** API keys for receivers / operators posting traffic: name → key. */
+  ingestKeys?: Record<string, string>;
+  /** Air Maps as an ASTM F3411 Remote ID Service Provider (serves /uss/flights). */
+  ridServiceProvider?: RidServiceProvider;
+}
+
+/** INGEST_KEYS="acme-air:longrandomkey,rx-sf-01:otherkey" → { 'acme-air': '…', … } */
+export function parseIngestKeys(s = process.env.INGEST_KEYS ?? ''): Record<string, string> {
+  return Object.fromEntries(s.split(',').map((x) => x.trim().split(':')).filter(([n, k]) => n && k && k.length >= 16));
 }
 
 const MAX_BODY = 1_000_000;
@@ -172,7 +182,12 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
     jurisdictions: JURISDICTIONS,
   }));
 
-  const regionPayload = (r: RegionRuntime) => ({
+  const regionPayload = async (r: RegionRuntime) => {
+    // First load after start-up: give official airspace a few seconds so the map shows the authority's zones.
+    if (!r.official && r.officialReady) await within(r.officialReady, 8000);
+    return regionPayloadNow(r);
+  };
+  const regionPayloadNow = (r: RegionRuntime) => ({
     region: r.data.region,
     jurisdiction: r.jurisdiction,
     places: r.data.places,
@@ -333,16 +348,8 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
     const vehicle = (query.get('vehicle') ?? 'drone') as VehicleType;
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new HttpError(400, 'lat/lon required', 'bad-request');
     if (!VEHICLE_TYPES.includes(vehicle)) throw new HttpError(400, `Unknown vehicle "${vehicle}"`, 'bad-request');
-    const r = engine.regionAt({ lat, lon });
-    const result = canIFlyHere({ lat, lon }, alt, vehicle, {
-      airspaces: r ? r.airspaces() : engine.launches.areas(),
-      hazards: r?.data.hazards ?? [],
-      jurisdiction: r?.jurisdiction,
-      region: r?.id,
-    });
-    if (!r) result.reasons.push('Outside Air Maps city coverage — local data unavailable; check your national authority');
-    if (engine.terrain) result.groundElevationFt = await within(engine.terrain.elevationFt(lat, lon), 4000);
-    return result;
+    if (!Number.isFinite(alt) || alt < 0 || alt > 60_000) throw new HttpError(400, 'alt must be 0–60000 ft', 'bad-request');
+    return engine.checkPoint({ lat, lon }, alt, vehicle);
   });
 
   /** Open data export (gap M14): no lock-in — take the region's aeronautical layers with you. */
@@ -364,6 +371,53 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
     };
     res.setHeader('content-disposition', `attachment; filename="air-maps-${r.id}.geojson"`);
     return fc;
+  });
+
+  // ---------------------------------------------------------------- Real drone / air-taxi traffic
+  const ingestKeys = opts.ingestKeys ?? parseIngestKeys();
+  const ingestor = (req: IncomingMessage): string => {
+    const given = Buffer.from(String(req.headers['x-api-key'] ?? ''));
+    for (const [name, key] of Object.entries(ingestKeys)) {
+      const k = Buffer.from(key);
+      if (k.length === given.length && timingSafeEqual(k, given)) return name;
+    }
+    throw new HttpError(401, 'Valid x-api-key required (INGEST_KEYS)', 'unauthorized');
+  };
+  /** Broadcast Remote ID receivers: decoded F3411 / OpenDroneID messages. */
+  on('POST', '/api/ingest/remoteid', ({ req, body }) => {
+    const who = ingestor(req);
+    const msgs: BroadcastRid[] = Array.isArray(body?.messages) ? body.messages.slice(0, 2000) : [];
+    const now = Date.now();
+    const tracks = msgs.map((m) => parseBroadcastRid(m, String(body?.receiver ?? who).slice(0, 40), now)).filter((t) => t !== null);
+    engine.ingest.put(tracks);
+    return { accepted: tracks.length, rejected: msgs.length - tracks.length };
+  });
+  /** Operators (air taxis, helicopters, delivery drones): own-fleet telemetry. */
+  on('POST', '/api/ingest/telemetry', ({ req, body }) => {
+    const who = ingestor(req);
+    const items: OperatorTelemetry[] = Array.isArray(body?.tracks) ? body.tracks.slice(0, 2000) : [];
+    const now = Date.now();
+    const tracks = items.map((t) => parseTelemetry(t, who, now)).filter((t) => t !== null);
+    engine.ingest.put(tracks);
+    return { accepted: tracks.length, rejected: items.length - tracks.length };
+  });
+  /** Zoomed-in clients ask for network Remote ID in their view (F3411 limits a view to a 7 km diagonal). */
+  on('GET', '/api/remoteid/view', ({ query }) => {
+    const v = (query.get('bounds') ?? '').split(',').map(Number) as View;
+    if (v.length !== 4 || !v.every(Number.isFinite)) throw new HttpError(400, 'bounds=minLat,minLon,maxLat,maxLon required', 'bad-request');
+    if (!engine.remoteId) return { watching: false, reason: 'Network Remote ID not configured' };
+    return { watching: engine.remoteId.requestView(v), maxDiagonalKm: 7 };
+  });
+  /** ASTM F3411 Service Provider endpoints (Display Providers call these with an rid.display_provider token). */
+  const viewParam = (q: URLSearchParams): View => {
+    const v = (q.get('view') ?? '').split(',').map(Number);
+    if (v.length !== 4 || !v.every(Number.isFinite)) throw new HttpError(400, 'view=lat1,lng1,lat2,lng2 required', 'bad-request');
+    return v as View;
+  };
+  on('GET', '/uss/flights', ({ req, query }) => {
+    if (!opts.ridServiceProvider) throw new HttpError(404, 'Not a Remote ID Service Provider', 'not-found');
+    if (!/^Bearer \S+/.test(String(req.headers.authorization ?? ''))) throw new HttpError(401, 'Bearer token required', 'unauthorized');
+    return opts.ridServiceProvider.flightsIn(viewParam(query));
   });
 
   // ---------------------------------------------------------------- Flight authorizations (gap M17)
@@ -444,7 +498,8 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
     res.setHeader('access-control-allow-methods', 'GET,POST,DELETE,OPTIONS');
     if (req.method === 'OPTIONS') return void res.writeHead(204).end();
     const ip = (opts.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
-    if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/uss/')) && !allow(ip)) {
+    // Ingest is authenticated per key and may legitimately post every second from one IP.
+    if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/uss/')) && !url.pathname.startsWith('/api/ingest/') && !allow(ip)) {
       res.setHeader('retry-after', '10');
       return send(res, 429, { error: 'Too many requests', code: 'rate-limited' });
     }
