@@ -39,6 +39,12 @@ export function PlacePanel(props: {
       </div>
       <h2>{p.name}</h2>
       <div className="muted">{[KIND[p.kind], p.code, p.city, p.country].filter(Boolean).join(' · ')}</div>
+      {p.status && (
+        <div className={`tag ${p.status}`} title={p.source ? `Source: ${p.source}` : undefined}>
+          {p.status === 'proposed' ? `${t('proposed')} — planned site, not yet operational` : t('existing')}
+          {p.source && <span className="muted"> · {p.source}</span>}
+        </div>
+      )}
       {d.timezone && <div className="muted small">Local time {fmt.clock(Date.now(), d.timezone)} · {d.jurisdiction?.authority}</div>}
 
       {p.kind !== 'waypoint' && p.kind !== 'spaceport' && (
@@ -49,6 +55,23 @@ export function PlacePanel(props: {
         </div>
       )}
       {msg && <div className="toast-inline">{msg}</div>}
+
+      {d.metar && (
+        <section>
+          <h3>{t('weather')} · METAR {d.metar.station}</h3>
+          <div className="row-between">
+            <span>
+              {d.metar.flightCategory && <b className={`fltcat fltcat-${d.metar.flightCategory}`}>{d.metar.flightCategory}</b>}{' '}
+              {d.metar.wind.variable ? 'VRB' : fmt.heading(d.metar.wind.fromDeg)} {d.metar.wind.speedKt} kt{d.metar.wind.gustKt ? ` G${d.metar.wind.gustKt}` : ''}
+              {d.metar.tempC !== undefined && ` · ${d.metar.tempC}°C`}
+              {d.metar.visibility && ` · vis ${d.metar.visibility}`}
+              {d.metar.ceilingFt !== undefined && ` · ceiling ${fmt.alt(d.metar.ceilingFt, props.units)}`}
+            </span>
+            <span className="muted small">{fmt.clock(d.metar.observedAt)}</span>
+          </div>
+          <code className="metar-raw">{d.metar.raw}</code>
+        </section>
+      )}
 
       {live && (
         <section>

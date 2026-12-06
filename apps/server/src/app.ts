@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import {
   canIFlyHere,
   JURISDICTIONS,
@@ -45,6 +45,8 @@ const MIME: Record<string, string> = {
   '.geojson': 'application/geo+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2',
 };
 
 export interface AppOptions {
@@ -411,11 +413,22 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
   const serveStatic = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (!opts.staticDir || req.method !== 'GET') return false;
     const url = new URL(req.url ?? '/', 'http://x');
-    let file = normalize(join(opts.staticDir, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(normalize(opts.staticDir))) return false;
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      return false;
+    }
+    const root = normalize(opts.staticDir);
+    let file = normalize(join(root, path));
+    if (file !== root && !file.startsWith(root + sep)) return false;
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(opts.staticDir, 'index.html');
     if (!existsSync(file)) return false;
-    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+    res.writeHead(200, {
+      'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+      // Hashed build assets never change; everything else (index.html, sw.js) must revalidate so deploys land.
+      'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
     createReadStream(file).pipe(res);
     return true;
   };
@@ -461,7 +474,14 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
       const params = url.pathname.match(route.pattern)!.slice(1);
       send(res, 200, await route.handler({ req, res, params, query: url.searchParams, body }));
     } catch (e) {
-      if (e instanceof HttpError) return send(res, e.status, { error: e.message, code: e.code });
+      if (e instanceof HttpError) {
+        if (e.status === 413) {
+          // The rest of the upload is unread: close the socket so a keep-alive client cannot hang on it.
+          res.setHeader('connection', 'close');
+          res.on('finish', () => req.destroy());
+        }
+        return send(res, e.status, { error: e.message, code: e.code });
+      }
       log.error('request failed', { method: req.method, path: url.pathname, error: (e as Error).message, stack: (e as Error).stack });
       send(res, 500, { error: 'Internal error', code: 'internal' });
     }

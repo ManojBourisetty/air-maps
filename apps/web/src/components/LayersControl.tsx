@@ -9,6 +9,8 @@ const LABELS: Record<keyof Layers, string> = {
   weather: 'Weather',
   places: 'Vertiports, airports & spaceports',
   hazards: 'Ground hazards (hospitals, stadiums…)',
+  radar: 'Precipitation radar',
+  terrain: 'Terrain (hillshade + 3D)',
 };
 
 export function LayersControl(props: {

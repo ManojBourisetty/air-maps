@@ -11,6 +11,16 @@ six continents. It is built for the day air traffic gets as dense as road traffi
 
 ![“Can I fly here?” with local rules (UK CAA) for any point on Earth](docs/screenshot-check.png)
 
+![Request authorization: pre-check, UTM network, national portal hand-off, over terrain hillshade and radar](docs/screenshot-authorize.png)
+
+![Data sources: every layer shows whether it is live, and why not](docs/screenshot-sources.png)
+
+**Status: deployable beta.** Air Maps runs on real data (ADS-B, METAR, FAA TFRs, Launch Library 2,
+radar, terrain, 5,078 airports and heliports). It ships as a Docker image with CI and files flight
+authorisations through ASTM F3548 UTM and national portals. It is an *advisory* product, not certified
+for navigation. See [Production readiness](docs/PRODUCTION_READINESS.md) and the
+[Safety case](docs/SAFETY_CASE.md).
+
 ## What it does
 
 | Google Maps | Air Maps |
@@ -25,6 +35,8 @@ six continents. It is built for the day air traffic gets as dense as road traffi
 | Every vehicle | 11 classes. City vehicles fly sky corridors; **planes and jets get worldwide great-circle routes** (e.g. SFO → LHR) that detour around restricted airspace; **flying cars drive and fly door-to-door**; rockets, balloons, gliders and airships are tracked |
 | Street View-style checks | **"Can I fly here?"**: right-click or long-press anywhere on Earth → verdict, airspace, ground hazards, local drone limit, Remote ID and authorisation rules |
 | Timeline | **30-minute replay** slider, arrivals/departures boards, notification when a watched flight lands |
+| Real data | Live ADS-B, NOAA METARs, Open-Meteo storms, **RainViewer radar**, **FAA TFRs**, **real launch schedule**, **terrain (hillshade, 3-D, minimum safe altitude)**, real heliports and hospital helipads. Every source shows its status and the reason when it is down |
+| Authorisation | **"Request authorization"** from a point or a route: pre-check, then **ASTM F3548 / InterUSS** operational intent, then hand-off to LAANC, DigitalSky, DIPS 2.0, UOM, SARPAS, CASA and others with a **prefilled application**; "My authorizations" with cancel |
 | — (new) | Altitude filter (ground → space), **launch hazard areas** that close airspace for routing, 4-D intent deconfliction, conformance (off-route) alerts, ground-risk layer, data provenance and expiry dates, open **GeoJSON export**, offline basemap |
 
 ## Docs (plan → review → build)
@@ -34,6 +46,8 @@ six continents. It is built for the day air traffic gets as dense as road traffi
 3. [Gap analysis](docs/GAP_ANALYSIS.md): where Google Maps' model breaks in the sky, a review of our own plan, and gaps found while building
 4. [Market analysis](docs/MARKET_ANALYSIS.md): existing products (Flightradar24, FlightAware, ADS-B Exchange, ForeFlight, SkyVector, Aloft, B4UFLY, DJI FlySafe, UTM providers, FAA SDI…) and the 18 gaps Air Maps closes
 5. [Roadmap](docs/ROADMAP.md): MVP → real data → prediction & reservation → platform → certification
+6. [Production readiness](docs/PRODUCTION_READINESS.md): what is real, what is simulated and why, operations checklist
+7. [Safety case](docs/SAFETY_CASE.md): hazard log traced to code and tests, standards, certification path
 
 ## Run it
 
@@ -50,14 +64,28 @@ Production-style (one process serving the built app):
 npm run build && npm start   # http://localhost:8787
 ```
 
-Other commands: `npm test` (unit + API tests), `npm run typecheck`.
+Docker (production):
+
+```bash
+docker compose up --build    # http://localhost:8787, data persisted in a volume
+```
+
+Other commands: `npm test`, `npm run typecheck`, `npm run check` (all three plus the build), `npm run data`
+(refreshes airports and heliports from OurAirports).
 
 | Env var | Effect |
 |---|---|
+| `DATA_MODE` | `hybrid` (default): real feeds, plus simulated air taxis, drones and flying cars, which have no public feed. `live`: real data only. `sim`: fully simulated (demo, offline) |
 | `PORT` | Server port (default 8787) |
 | `REGIONS=london,tokyo` | Run only some regions (default: all 12) |
-| `OPENSKY_REGIONS=bay-area,london` | Add real ADS-B traffic from the OpenSky Network for those regions (non-commercial use only; `OPENSKY_ENABLED=1` = Bay Area) |
-| `VITE_BASEMAP_STYLE` | MapLibre style URL for the online basemap (default: OpenFreeMap Positron) |
+| `ADSB_API_BASE`, `ADSB_API_KEY` | readsb-compatible ADS-B API (default: anonymous adsb.lol, about 500 req/day per IP; use a key or your own feeder in production) |
+| `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, `OPENSKY_REGIONS` | Optional OpenSky Network traffic (non-commercial terms) |
+| `INTERUSS_DSS_URL`, `INTERUSS_AUTH_URL`, `INTERUSS_CLIENT_ID`, `INTERUSS_CLIENT_SECRET`, `USS_BASE_URL` | ASTM F3548 strategic coordination via an InterUSS DSS (`INTERUSS_AUTH_MODE=dummy` for the local test stack) |
+| `DATABASE_PATH` | SQLite file for authorisations (default `.data/airmaps.db`) |
+| `CORS_ORIGIN`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` | Hardening settings |
+| `VITE_BASEMAP_STYLE`, `VITE_TERRAIN_TILES` | Map style and terrain tiles for the web app |
+
+The full list is in [`.env.example`](.env.example).
 
 If the online basemap can't be reached, the app switches to a bundled offline basemap on its own.
 
@@ -92,11 +120,16 @@ docs/           Architecture, UI design, gap analysis, roadmap
 | GET | `/api/airspace?lat&lon&alt` | Airspace at a 3-D point |
 | GET | `/api/replay?region&t` | Historical snapshot (last 30 min) |
 | GET | `/api/export/:region.geojson` | Open data export: airspace, corridors, places, hazards |
+| GET | `/api/status` | Data-feed status and reasons (ADS-B, weather, TFRs, launches) |
+| GET | `/api/launches`, `/api/radar`, `/api/weather?region`, `/api/terrain?lat&lon` | Launch schedule, radar tiles, METARs and storms, ground elevation |
+| POST/GET/DELETE | `/api/authorizations[/:id]` | File, list and cancel flight authorisations (header `x-airmaps-owner`) |
+| GET | `/uss/v1/operational_intents/:id` | ASTM F3548 USS endpoint for other USSs (bearer token) |
 | WS | `/live?region=` | 1 Hz snapshots. Send `{"type":"subscribe","region":"tokyo"}` to switch, or `null` for the world view |
 
 ## ⚠️ Disclaimer
 
-This is a prototype for **situational awareness only and is not for navigation.** Airports and
-spaceports are real, but vertiports, corridors, ground hazards and most airspace volumes are
-hypothetical. Traffic and launches are simulated unless OpenSky is enabled. Jurisdiction summaries
-are for orientation only; always check with the local aviation authority.
+Air Maps is for **situational awareness only and is not for navigation.** Airports, heliports,
+spaceports, launches, METARs, US TFRs and (when the feed is reachable) aircraft positions are real.
+Air taxis, drones and flying cars are simulated, because no public feed exists for them. Vertiports
+marked *proposed* and their corridors are planning concepts. Air Maps never approves a flight: only
+the authority or an accredited USS can. Always check with the local aviation authority.

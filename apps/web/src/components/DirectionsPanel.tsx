@@ -41,6 +41,7 @@ export function DirectionsPanel(props: {
   onSelect(i: number): void;
   units: Units;
   onStart(route: Route): void;
+  onAuthorize?(route: Route): void;
   pin?: { lat: number; lon: number };
 }) {
   const { state, routes } = props;
@@ -143,7 +144,13 @@ export function DirectionsPanel(props: {
 
       {r && (
         <>
-          {!airway && <button className="pill primary start" onClick={() => props.onStart(r)}>▲ Start</button>}
+          <div className="actions">
+            {!airway && <button className="pill primary start" onClick={() => props.onStart(r)}>▲ Start</button>}
+            {props.onAuthorize && <button className="pill" onClick={() => props.onAuthorize!(r)}>📝 Request authorization</button>}
+          </div>
+          {r.minimumSafeAltitudeFt !== undefined && (
+            <div className="muted small">Highest terrain {fmt.alt(r.terrainMaxFt ?? 0, props.units)} · minimum safe altitude {fmt.alt(r.minimumSafeAltitudeFt, props.units)}</div>
+          )}
           <section>
             <h3>Vertical profile</h3>
             <ProfileChart profile={r.profile} units={props.units} />

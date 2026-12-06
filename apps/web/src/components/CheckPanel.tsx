@@ -14,7 +14,7 @@ const VEHICLES: VehicleType[] = ['drone', 'evtol', 'helicopter', 'flying-car', '
 const ALTS = [100, 200, 400, 1000, 2500, 5000];
 
 /** "Can I fly here?" (gap M7) — B4UFLY/Drone Assist-style check for any point on Earth and any vehicle. */
-export function CheckPanel(props: { lat: number; lon: number; units: Units; children?: React.ReactNode }) {
+export function CheckPanel(props: { lat: number; lon: number; units: Units; children?: React.ReactNode; onAuthorize?(vehicle: VehicleType): void }) {
   const { t } = useI18n();
   const [vehicle, setVehicle] = useState<VehicleType>('drone');
   const [alt, setAlt] = useState(200);
@@ -30,7 +30,10 @@ export function CheckPanel(props: { lat: number; lon: number; units: Units; chil
   return (
     <div className="panel-body check-panel">
       <h2>{t('canIFly')}</h2>
-      <div className="muted small">{props.lat.toFixed(4)}, {props.lon.toFixed(4)}</div>
+      <div className="muted small">
+        {props.lat.toFixed(4)}, {props.lon.toFixed(4)}
+        {res?.groundElevationFt !== undefined && <> · {t('groundElev')} {fmt.alt(res.groundElevationFt, props.units)} MSL</>}
+      </div>
       <div className="actions">{props.children}</div>
       <div className="vehicle-tabs wrap" role="tablist">
         {VEHICLES.map((id) => (
@@ -50,6 +53,9 @@ export function CheckPanel(props: { lat: number; lon: number; units: Units; chil
         <>
           <div className={`verdict verdict-${v.cls}`}><span>{v.icon}</span><b>{v.label}</b></div>
           <ul className="reasons">{res.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+          {props.onAuthorize && res.verdict !== 'prohibited' && (
+            <button className="pill primary" onClick={() => props.onAuthorize!(vehicle)}>📝 {t('authorize')}</button>
+          )}
           {res.zones.length > 0 && (
             <section>
               <h3>Airspace</h3>

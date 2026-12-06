@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { LiveSnapshot, Route, SearchResult } from '@air-maps/core';
-import { api, useLiveFeed, type RegionData, type WorldInfo } from './api';
+import type { LiveSnapshot, Route, SearchResult, VehicleType } from '@air-maps/core';
+import { api, useLiveFeed, type RadarInfo, type RegionData, type WorldInfo } from './api';
 import { AlertsPanel } from './components/AlertsPanel';
+import { AuthorizePanel } from './components/AuthorizePanel';
+import { LaunchesPanel } from './components/LaunchesPanel';
 import { AltitudeFilter } from './components/AltitudeFilter';
 import { CheckPanel } from './components/CheckPanel';
 import { DirectionsPanel, type DirectionsState } from './components/DirectionsPanel';
@@ -12,7 +14,8 @@ import { PlacePanel } from './components/PlacePanel';
 import { RegionPicker } from './components/RegionPicker';
 import { ReplayBar } from './components/ReplayBar';
 import { SearchBox } from './components/SearchBox';
-import { useI18n } from './i18n';
+import { SourcesPanel } from './components/SourcesPanel';
+import { useI18n, type I18nKey } from './i18n';
 import { MapView, type Basemap, type Layers, type MapHandle } from './map/MapView';
 import { fmt, setDisplayTimezone, VEHICLE_COLORS, type Units } from './units';
 
@@ -23,7 +26,10 @@ type Panel =
   | { kind: 'directions' }
   | { kind: 'nav'; flightId: string; route: Route }
   | { kind: 'alerts' }
-  | { kind: 'check'; lat: number; lon: number };
+  | { kind: 'check'; lat: number; lon: number }
+  | { kind: 'authorize'; lat?: number; lon?: number; route?: Route; vehicle?: VehicleType }
+  | { kind: 'launches' }
+  | { kind: 'sources' };
 
 /** Below this zoom the app shows the world view (region bubbles, rockets, launch areas). */
 const WORLD_ZOOM = 5;
@@ -48,7 +54,7 @@ export function App() {
     const p = urlParam('place');
     return p ? { kind: 'place', id: p } : { kind: 'none' };
   });
-  const [layers, setLayers] = useState<Layers>({ traffic: true, congestion: true, airspace: true, weather: true, places: true, hazards: true });
+  const [layers, setLayers] = useState<Layers>({ traffic: true, congestion: true, airspace: true, weather: true, places: true, hazards: true, radar: false, terrain: false });
   const [band, setBand] = useState<[number, number]>([0, Infinity]);
   const [vehicles, setVehicles] = useState<Set<string>>(new Set());
   const [basemap, setBasemap] = useState<Basemap>('auto');
@@ -63,6 +69,7 @@ export function App() {
   const [watching, setWatching] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState('');
   const [is3d, setIs3d] = useState(false);
+  const [radar, setRadar] = useState<RadarInfo | null>(null);
   const [, setClock] = useState(0);
   const map = useRef<MapHandle>(null);
   const loadingRegion = useRef<string | undefined>(undefined);
@@ -97,6 +104,15 @@ export function App() {
       })
       .catch((e) => setLoadErr(e.message));
   }, [loadRegion]);
+
+  // Radar tiles: fetch when the layer is enabled, refresh every 5 minutes.
+  useEffect(() => {
+    if (!layers.radar) return;
+    const load = () => api.radar().then(setRadar).catch(() => setToast('Radar unavailable right now'));
+    load();
+    const id = setInterval(load, 5 * 60_000);
+    return () => clearInterval(id);
+  }, [layers.radar]);
 
   // Deep link: centre on the place once the region is loaded.
   const deepLinked = useRef(false);
@@ -281,6 +297,7 @@ export function App() {
         region={region}
         world={world}
         checkPin={pin}
+        radar={radar}
         snapshot={snapshot}
         receivedAt={receivedAt}
         layers={layers}
@@ -323,18 +340,24 @@ export function App() {
             )}
             {panel.kind === 'directions' && (
               <DirectionsPanel region={region} state={dir} onState={setDir} routes={routes} onRoutes={setRoutes} pin={pin}
-                selected={selectedRoute} onSelect={setSelectedRoute} units={units} onStart={startNav} />
+                selected={selectedRoute} onSelect={setSelectedRoute} units={units} onStart={startNav}
+                onAuthorize={(route) => setPanel({ kind: 'authorize', route, vehicle: route.vehicle })} />
             )}
             {panel.kind === 'nav' && <NavigationPanel flightId={panel.flightId} route={panel.route} snapshot={snapshot} units={units} onEnd={endNav} />}
             {panel.kind === 'alerts' && (
               <AlertsPanel snapshot={snapshot} units={units} onPick={(id, lat, lon) => { showFlight(id); map.current?.flyTo(lat, lon, 13); }} />
             )}
             {panel.kind === 'check' && (
-              <CheckPanel lat={panel.lat} lon={panel.lon} units={units}>
+              <CheckPanel lat={panel.lat} lon={panel.lon} units={units} onAuthorize={(vehicle) => setPanel({ kind: 'authorize', lat: panel.lat, lon: panel.lon, vehicle })}>
                   <button className="pill" onClick={() => openDirections({ from: `@${panel.lat.toFixed(4)},${panel.lon.toFixed(4)}` })}>📍 Directions from here</button>
                   <button className="pill" onClick={() => openDirections({ to: `@${panel.lat.toFixed(4)},${panel.lon.toFixed(4)}` })}>Directions to here</button>
               </CheckPanel>
             )}
+            {panel.kind === 'authorize' && (
+              <AuthorizePanel key={`${panel.lat},${panel.lon},${panel.route?.id}`} lat={panel.lat} lon={panel.lon} route={panel.route} vehicle={panel.vehicle} units={units} />
+            )}
+            {panel.kind === 'launches' && <LaunchesPanel onPick={(lat, lon) => { setWorldView(false); map.current?.flyTo(lat, lon, 9); }} />}
+            {panel.kind === 'sources' && <SourcesPanel snapshot={snapshot} mode={worldView ? undefined : region.region.dataSource} />}
           </>
         )}
       </aside>
@@ -349,7 +372,7 @@ export function App() {
             leading={<span className="brand" title="Air Maps">✈</span>}
             trailing={<button className="icon-btn dir-btn" title={t('directions')} aria-label={t('directions')} onClick={() => openDirections()}>➦</button>}
           />
-          <div className="chips" role="group" aria-label="Show aircraft types">
+          <div className="chips" role="group" aria-label={t('showTypes')}>
             {groups.map((g) => {
               const on = g.types.every((x) => vehicles.has(x));
               return (
@@ -359,11 +382,15 @@ export function App() {
                     g.types.forEach((x) => (on ? next.delete(x) : next.add(x)));
                     setVehicles(next);
                   }}>
-                  <i style={{ background: VEHICLE_COLORS[g.types[0]] }} />{g.label}
+                  <i style={{ background: VEHICLE_COLORS[g.types[0]] }} />{t(`g_${g.id}` as I18nKey) ?? g.label}
                 </button>
               );
             })}
             <button className={`chip ${layers.weather ? 'on' : ''}`} onClick={() => setLayers({ ...layers, weather: !layers.weather })}>⛈ {t('weather')}</button>
+            <button className={`chip ${layers.radar ? 'on' : ''}`} onClick={() => setLayers({ ...layers, radar: !layers.radar })}>📡 {t('radar')}</button>
+            <button className={`chip ${layers.terrain ? 'on' : ''}`} onClick={() => setLayers({ ...layers, terrain: !layers.terrain })}>⛰ {t('terrain')}</button>
+            <button className="chip" onClick={() => setPanel({ kind: 'launches' })}>🚀 {t('launches')}</button>
+            <button className="chip" onClick={() => setPanel({ kind: 'authorize' })}>📝 {t('myAuth')}</button>
             <button className={`chip ${layers.airspace ? 'on' : ''}`} onClick={() => setLayers({ ...layers, airspace: !layers.airspace })}>⛔ {t('restricted')}</button>
           </div>
         </div>
@@ -371,12 +398,12 @@ export function App() {
 
       <div className="top-right">
         <RegionPicker world={world} current={worldView ? null : region.region.id} onPick={pickRegion} />
-        <div className={`status card ${freshness}`} title={`Sources: ${sourcesLabel}`}>
+        <button className={`status card ${freshness}`} title={`${t('sources')}: ${sourcesLabel}`} onClick={() => setPanel({ kind: 'sources' })}>
           <span className="dot" />
           <b>{freshness === 'live' ? t('live') : freshness === 'replay' ? t('replay').toUpperCase() : freshness === 'offline' ? (conn === 'connecting' ? 'CONNECTING' : 'RECONNECTING') : freshness.toUpperCase()}</b>
           <span>{aircraftCount} {t('aircraft')}</span>
           {!worldView && <span className="muted">{fmt.clock(snapshot?.t ?? Date.now())}</span>}
-        </div>
+        </button>
         <button className={`card alerts-btn ${warningCount ? 'has-warn' : alerts.length ? 'has-adv' : ''}`} onClick={() => setPanel({ kind: 'alerts' })}
           aria-label={`${alerts.length + conformance.length} ${t('alerts')}`}>
           ⚠ {alerts.length + conformance.length}

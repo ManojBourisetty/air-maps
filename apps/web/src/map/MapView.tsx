@@ -15,7 +15,12 @@ export interface Layers {
   weather: boolean;
   places: boolean;
   hazards: boolean;
+  radar: boolean;
+  terrain: boolean;
 }
+
+/** Global elevation tiles (Mapzen terrarium encoding on AWS Open Data) for hillshade + 3D terrain. */
+const TERRAIN_TILES = import.meta.env.VITE_TERRAIN_TILES ?? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 
 export interface MapHandle {
   flyTo(lat: number, lon: number, zoom?: number): void;
@@ -27,6 +32,7 @@ interface Props {
   region: RegionData;
   world: WorldInfo;
   checkPin?: { lat: number; lon: number };
+  radar?: { tileUrl: string; maxZoom: number; attribution: string } | null;
   snapshot: LiveSnapshot | null;
   receivedAt: React.MutableRefObject<number>;
   layers: Layers;
@@ -59,6 +65,12 @@ function setData(map: MlMap, id: string, data: GeoJSON.FeatureCollection) {
 
 function addOverlays(map: MlMap) {
   addAircraftIcons(map);
+  if (!map.getSource('dem')) {
+    const dem = { type: 'raster-dem' as const, tiles: [TERRAIN_TILES], tileSize: 256, maxzoom: 14, encoding: 'terrarium' as const, attribution: 'Terrain: Mapzen/AWS (SRTM, GMTED, NED)' };
+    map.addSource('dem', dem);
+    map.addSource('dem3d', dem); // separate source for 3D terrain (recommended by MapLibre)
+  }
+  map.addLayer({ id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': '#5f6b7a' } });
   for (const id of ['airspace', 'hazards', 'corridors', 'routes', 'trail', 'alerts', 'tracks']) {
     if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY });
   }
@@ -171,6 +183,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     toggle3d() {
       const map = mapRef.current!;
       const to3d = map.getPitch() < 10;
+      // Real 3D terrain when the terrain layer is on (needs the online elevation tiles).
+      try {
+        map.setTerrain(to3d && propsRef.current.layers.terrain && map.getSource('dem3d') ? { source: 'dem3d', exaggeration: 1.3 } : null);
+      } catch {
+        /* style not ready */
+      }
       map.easeTo({ pitch: to3d ? 55 : 0, bearing: to3d ? -20 : 0, duration: 600 });
       return to3d;
     },
@@ -281,8 +299,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     const regionIds = new Set(props.region.places.map((p) => p.id));
     for (const p of [...props.region.places, ...props.world.spaceports.filter((sp) => !regionIds.has(sp.id))]) {
       const el = document.createElement('button');
-      el.className = `place-marker place-${p.kind}`;
-      el.setAttribute('aria-label', p.name);
+      el.className = `place-marker place-${p.kind}${p.status === 'proposed' ? ' proposed' : ''}`;
+      el.setAttribute('aria-label', p.status === 'proposed' ? `${p.name} (proposed)` : p.name);
+      if (p.status === 'proposed') el.title = `${p.name} — proposed site (not yet built)`;
       el.innerHTML =
         p.kind === 'vertiport'
           ? `<span class="pm-icon">H</span><span class="pm-label">${p.code}</span>`
@@ -458,8 +477,21 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     if (!map || !styleGen) return;
     const vis = (on: boolean) => (on ? 'visible' : 'none');
     map.setLayoutProperty('corridors-line', 'visibility', vis(props.layers.congestion));
+    if (map.getLayer('hillshade')) map.setLayoutProperty('hillshade', 'visibility', vis(props.layers.terrain));
+    if (!props.layers.terrain && map.getTerrain()) map.setTerrain(null);
     for (const l of ['tracks-symbol', 'tracks-halo', 'trail-line', 'alerts-circle']) map.setLayoutProperty(l, 'visibility', vis(props.layers.traffic));
   }, [props.layers, styleGen]);
+
+  // Precipitation radar (RainViewer global mosaic) under the overlays.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleGen) return;
+    if (map.getLayer('radar')) map.removeLayer('radar');
+    if (map.getSource('radar')) map.removeSource('radar');
+    if (!props.layers.radar || !props.radar) return;
+    map.addSource('radar', { type: 'raster', tiles: [props.radar.tileUrl], tileSize: 256, maxzoom: props.radar.maxZoom, attribution: props.radar.attribution });
+    map.addLayer({ id: 'radar', type: 'raster', source: 'radar', paint: { 'raster-opacity': 0.6 } }, 'airspace-fill');
+  }, [props.radar, props.layers.radar, styleGen]);
 
   // Trails for the selected aircraft.
   useEffect(() => {

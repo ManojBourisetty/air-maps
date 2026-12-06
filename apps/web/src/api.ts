@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
-  Airspace, Corridor, FlyCheck, Hazard, Jurisdiction, LiveSnapshot, Place, Region, Route, RoutePreference, SearchResult, SlotWindow, Track,
+  Airspace, AuthorizationRecord, Corridor, FlyCheck, Hazard, Jurisdiction, LiveSnapshot, Place, Region, Route, RoutePreference, SearchResult, SlotWindow, Track,
   VehicleProfile, VehicleType,
 } from '@air-maps/core';
 
@@ -36,7 +36,46 @@ export interface PlaceDetails {
   corridors: { key: string; name: string; to: string }[];
   board: { arrivals: BoardEntry[]; departures: BoardEntry[] };
   hazards?: Hazard[];
+  metar?: Observation | null;
 }
+
+export interface Observation {
+  station: string;
+  name?: string;
+  observedAt: number;
+  wind: { fromDeg: number; speedKt: number; gustKt?: number; variable?: boolean };
+  tempC?: number;
+  visibility?: string;
+  flightCategory?: string;
+  ceilingFt?: number;
+  raw: string;
+}
+
+export interface LaunchInfo {
+  id: string; pad: string; location?: string; lat: number; lon: number; azimuthDeg?: number;
+  liftoff: number; mission: string; vehicle: string; provider?: string; status: string; source: 'live' | 'sim';
+}
+
+export interface RadarInfo { tileUrl: string; time: number; maxZoom: number; attribution: string }
+
+export interface AreaRequest {
+  vehicle: VehicleType;
+  operator: { name: string; registration: string; pilotId?: string; email?: string };
+  purpose?: string;
+  area?: { lat: number; lon: number; radiusNm: number; ceilingFt: number; start: number; end: number };
+  route?: Route;
+}
+
+/** Anonymous per-device owner id for authorizations (until sign-in is added). */
+export function ownerId(): string {
+  let id = localStorage.getItem('air-maps.owner');
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem('air-maps.owner', id);
+  }
+  return id;
+}
+const owned = (init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...init.headers, 'x-airmaps-owner': ownerId() } });
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string) {
@@ -67,6 +106,13 @@ export const api = {
     call<{ booked: SlotWindow }>(`/api/vertiports/${encodeURIComponent(id)}/slots`, { method: 'POST', body: JSON.stringify({ at }) }),
   check: (lat: number, lon: number, altFt: number, vehicle: VehicleType) =>
     call<FlyCheck>(`/api/check?lat=${lat}&lon=${lon}&alt=${altFt}&vehicle=${vehicle}`),
+  radar: () => call<{ radar: RadarInfo | null }>('/api/radar').then((r) => r.radar),
+  launches: () => call<{ source: string; launches: LaunchInfo[] }>('/api/launches'),
+  fileAuthorization: (req: AreaRequest) =>
+    call<{ authorization: AuthorizationRecord }>('/api/authorizations', owned({ method: 'POST', body: JSON.stringify(req) })).then((r) => r.authorization),
+  authorizations: () => call<{ authorizations: AuthorizationRecord[]; utm: string }>('/api/authorizations', owned()),
+  cancelAuthorization: (id: string) =>
+    call<{ authorization: AuthorizationRecord }>(`/api/authorizations/${encodeURIComponent(id)}`, owned({ method: 'DELETE' })).then((r) => r.authorization),
   replay: (region: string, t: number) =>
     call<{ range: [number, number] | null; snapshot: LiveSnapshot | null }>(`/api/replay?region=${encodeURIComponent(region)}&t=${t}`),
 };
