@@ -97,7 +97,16 @@ function addOverlays(map: MlMap) {
     type: 'line',
     source: 'corridors',
     layout: { 'line-cap': 'round' },
+    filter: ['!=', ['get', 'status'], 'concept'],
     paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2, 12, 5], 'line-opacity': 0.85 },
+  });
+  // Planning concepts (no authority has published them) are drawn dashed so they are never mistaken for real routes.
+  map.addLayer({
+    id: 'corridors-concept',
+    type: 'line',
+    source: 'corridors',
+    filter: ['==', ['get', 'status'], 'concept'],
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 12, 4], 'line-opacity': 0.7, 'line-dasharray': [2, 2] },
   });
   map.addLayer({
     id: 'routes-casing',
@@ -305,7 +314,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     const regionIds = new Set(props.region.places.map((p) => p.id));
     for (const p of [...props.region.places, ...props.world.spaceports.filter((sp) => !regionIds.has(sp.id))]) {
       const el = document.createElement('button');
-      el.className = `place-marker place-${p.kind}${p.status === 'proposed' ? ' proposed' : ''}`;
+      el.className = `place-marker place-${p.kind}${p.status === 'proposed' ? ' proposed' : p.status === 'announced' ? ' announced' : ''}`;
       el.setAttribute('aria-label', p.status === 'proposed' ? `${p.name} (proposed)` : p.name);
       if (p.status === 'proposed') el.title = `${p.name} — proposed site (not yet built)`;
       el.innerHTML =
@@ -397,7 +406,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         const load = corridorLoad(congestion, c, props.band);
         return {
           type: 'Feature',
-          properties: { key: c.key, load, color: loadColor(load) },
+          properties: { key: c.key, load, color: loadColor(load), status: c.status ?? 'concept' },
           geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] },
         };
       }),
@@ -483,6 +492,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     if (!map || !styleGen) return;
     const vis = (on: boolean) => (on ? 'visible' : 'none');
     map.setLayoutProperty('corridors-line', 'visibility', vis(props.layers.congestion));
+    map.setLayoutProperty('corridors-concept', 'visibility', vis(props.layers.congestion));
     if (map.getLayer('hillshade')) map.setLayoutProperty('hillshade', 'visibility', vis(props.layers.terrain));
     if (!props.layers.terrain && map.getTerrain()) map.setTerrain(null);
     for (const l of ['tracks-symbol', 'tracks-halo', 'trail-line', 'alerts-circle']) map.setLayoutProperty(l, 'visibility', vis(props.layers.traffic));

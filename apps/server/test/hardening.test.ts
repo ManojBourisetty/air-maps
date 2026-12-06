@@ -1,3 +1,4 @@
+// @verifies SR-1 H1 H11
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';

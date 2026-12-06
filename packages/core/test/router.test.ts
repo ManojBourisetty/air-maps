@@ -1,3 +1,4 @@
+// @verifies SR-3 H3
 import { describe, expect, it } from 'vitest';
 import { bayArea, buildGraph, checkSegment, planRoutes, RoutingError, congestionKey, type RoutingContext } from '../src/index.ts';
 

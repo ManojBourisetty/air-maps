@@ -41,7 +41,8 @@ export function PlacePanel(props: {
       <div className="muted">{[KIND[p.kind], p.code, p.city, p.country].filter(Boolean).join(' · ')}</div>
       {p.status && (
         <div className={`tag ${p.status}`} title={p.source ? `Source: ${p.source}` : undefined}>
-          {p.status === 'proposed' ? `${t('proposed')} — planned site, not yet operational` : t('existing')}
+          {p.status === 'proposed' ? `${t('proposed')} — concept site, not announced by any operator` : p.status === 'announced' ? 'Announced — under construction, not yet operational' : t('existing')}
+          {p.statusNote && <div className="small">{p.statusNote}</div>}
           {p.source && <span className="muted"> · {p.source}</span>}
         </div>
       )}

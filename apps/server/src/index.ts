@@ -103,7 +103,7 @@ const heartbeat = setInterval(() => {
 server.listen(cfg.port, () => {
   log.info('Air Maps server started', {
     url: `http://localhost:${cfg.port}`, live: `ws://localhost:${cfg.port}/live`, dataMode: cfg.dataMode,
-    regions: [...engine.regions.keys()], utm: utm ? new URL(utm.dssUrl).host : 'not configured', database: cfg.databasePath,
+    regions: [...engine.regions.keys()], utm: utm ? new URL(utm.dssUrl).host : 'not configured', database: cfg.databasePath, officialImports: engine.officialImports, openAip: process.env.OPENAIP_API_KEY ? 'configured' : 'no key (non-US airspace unverified)',
   });
 });
 

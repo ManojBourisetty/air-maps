@@ -1,3 +1,4 @@
+// @verifies SR-3 H3
 import { describe, expect, it } from 'vitest';
 import { checkSegment, circlePolygon, pointInPolygon, type Airspace } from '../src/index.ts';
 

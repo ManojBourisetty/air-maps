@@ -81,6 +81,10 @@ Other commands: `npm test`, `npm run typecheck`, `npm run check` (all three plus
 | `ADSB_API_BASE`, `ADSB_API_KEY` | readsb-compatible ADS-B API (default: anonymous adsb.lol, about 500 req/day per IP; use a key or your own feeder in production) |
 | `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, `OPENSKY_REGIONS` | Optional OpenSky Network traffic (non-commercial terms) |
 | `INTERUSS_DSS_URL`, `INTERUSS_AUTH_URL`, `INTERUSS_CLIENT_ID`, `INTERUSS_CLIENT_SECRET`, `USS_BASE_URL` | ASTM F3548 strategic coordination via an InterUSS DSS (`INTERUSS_AUTH_MODE=dummy` for the local test stack) |
+| `OPENAIP_API_KEY` | Official airspace outside the US (free key: openaip.net → account → API clients). In the US the FAA AIS open data is used with no key. Without official data, verdicts are "unverified" and never "clear" |
+| `INGEST_KEYS=name:key,…` | Enables `/api/ingest/remoteid` (Remote ID receivers) and `/api/ingest/telemetry` (eVTOL/drone operators). Real tracks replace simulation for that vehicle class |
+| `REMOTE_ID=0` | Disable ASTM F3411 network Remote ID (display + service provider), on by default with `INTERUSS_*` |
+| `OFFICIAL_DATA_DIR` | Folder of `<region-id>.geojson` files with authority-published vertiports, corridors and zones; they replace Air Maps' concepts ([example](docs/official-data.example.geojson)) |
 | `DATABASE_PATH` | SQLite file for authorisations (default `.data/airmaps.db`) |
 | `CORS_ORIGIN`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` | Hardening settings |
 | `VITE_BASEMAP_STYLE`, `VITE_TERRAIN_TILES` | Map style and terrain tiles for the web app |
@@ -100,7 +104,9 @@ packages/core   Shared TypeScript domain library (runs in server and browser):
 apps/server     Per-region runtimes (simulator, weather, slots, intents, history),
                 launch scheduler, REST API + WebSocket live feed, OpenSky adapter
 apps/web        React + MapLibre GL client in Google Maps' UI style
-docs/           Architecture, UI design, gap analysis, roadmap
+docs/           Architecture, UI design, gap analysis, roadmap, safety case,
+                certification/ (DO-278A plan set, traceability, approvals readiness)
+scripts/        interuss/ (local InterUSS DSS for interoperability tests), trace.ts
 ```
 
 ### API
@@ -124,6 +130,10 @@ docs/           Architecture, UI design, gap analysis, roadmap
 | GET | `/api/launches`, `/api/radar`, `/api/weather?region`, `/api/terrain?lat&lon` | Launch schedule, radar tiles, METARs and storms, ground elevation |
 | POST/GET/DELETE | `/api/authorizations[/:id]` | File, list and cancel flight authorisations (header `x-airmaps-owner`) |
 | GET | `/uss/v1/operational_intents/:id` | ASTM F3548 USS endpoint for other USSs (bearer token) |
+| GET | `/uss/flights?view=` | ASTM F3411 Remote ID service-provider endpoint (bearer token) |
+| GET | `/api/remoteid/view?bounds=` | Ask network Remote ID for drones in a ≤7 km view |
+| POST | `/api/ingest/remoteid` | `{receiver, messages[]}` broadcast Remote ID from ground receivers (`x-api-key`) |
+| POST | `/api/ingest/telemetry` | `{tracks[]}` authenticated operator telemetry for eVTOLs, drones, flying cars (`x-api-key`) |
 | WS | `/live?region=` | 1 Hz snapshots. Send `{"type":"subscribe","region":"tokyo"}` to switch, or `null` for the world view |
 
 ## ⚠️ Disclaimer

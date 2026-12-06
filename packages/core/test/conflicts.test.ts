@@ -1,3 +1,4 @@
+// @verifies H7
 import { describe, expect, it } from 'vitest';
 import { closestApproach, computeCongestion, detectConflicts, search, bayArea, type Track } from '../src/index.ts';
 

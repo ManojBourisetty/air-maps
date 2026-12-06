@@ -22,6 +22,7 @@ import {
   type Track,
 } from '@air-maps/core';
 import { Catalog } from './catalog.ts';
+import { loadOfficialData } from './official-data.ts';
 import { LaunchScheduler } from './launches.ts';
 import { ReadsbSource } from './live/adsb.ts';
 import { FaaAirspace, inUS, OfficialAirspace, OpenAipProvider } from './live/airspace.ts';
@@ -61,6 +62,8 @@ export interface EngineOptions {
   /** Limit which regions run (default: all). */
   regions?: string[];
   simTargets?: ConstructorParameters<typeof Simulator>[0]['targets'];
+  /** Directory of official GeoJSON imports (default OFFICIAL_DATA_DIR or ./official-data). */
+  officialDataDir?: string;
   /** Network Remote ID display client (ASTM F3411) — usually built from the INTERUSS_* settings. */
   remoteId?: RemoteIdNetworkSource;
   /** Official airspace providers (default: FAA + OpenAIP outside sim mode; null disables). */
@@ -364,6 +367,8 @@ export class LiveEngine {
   readonly airspace: OfficialAirspace | null;
   /** Remote ID receivers and operator telemetry (all regions). */
   readonly ingest: IngestSource;
+  /** Official GeoJSON files applied at start-up. */
+  readonly officialImports: string[];
   readonly remoteId?: RemoteIdNetworkSource;
   private now: () => number;
   private globalLayer?: GlobalLayer;
@@ -377,7 +382,9 @@ export class LiveEngine {
     this.airspace = opts.airspace !== undefined ? opts.airspace : this.mode === 'sim' ? null : new OfficialAirspace([new FaaAirspace(), new OpenAipProvider()]);
     this.launches = new LaunchScheduler(this.now, opts.random, undefined, this.mode === 'sim' ? 'sim' : 'live');
     if (this.mode !== 'sim') this.tfr = new TfrFeed();
-    for (const data of world.REGIONS) {
+    const official = loadOfficialData(world.REGIONS, opts.officialDataDir);
+    this.officialImports = official.loaded;
+    for (const data of official.regions) {
       if (opts.regions && !opts.regions.includes(data.region.id)) continue;
       this.regions.set(data.region.id, new RegionRuntime(data, this, this.now, opts));
     }

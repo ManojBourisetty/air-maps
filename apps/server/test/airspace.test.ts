@@ -1,3 +1,4 @@
+// @verifies SR-4 SR-7 H3 H5 H12
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

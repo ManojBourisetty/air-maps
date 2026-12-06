@@ -1,0 +1,12 @@
+{
+  "type": "FeatureCollection",
+  "replaceConceptCorridors": true,
+  "features": [
+    { "type": "Feature", "geometry": { "type": "Point", "coordinates": [55.2708, 25.1972] },
+      "properties": { "layer": "vertiport", "code": "DTN", "name": "Downtown Dubai Vertiport", "status": "announced", "pads": 2, "source": "Example only: replace with the authority's publication" } },
+    { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[55.3537, 25.2486], [55.2708, 25.1972]] },
+      "properties": { "layer": "corridor", "from": "VDX", "to": "DTN", "name": "DXB – Downtown", "layersFt": [1000, 1500], "capacityPerLayer": 4, "source": "Example only" } },
+    { "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [[[55.26, 25.19], [55.28, 25.19], [55.28, 25.205], [55.26, 25.19]]] },
+      "properties": { "layer": "airspace", "name": "Example UAS zone", "type": "restricted", "floorFt": 0, "ceilingFt": 400, "source": "Example only" } }
+  ]
+}

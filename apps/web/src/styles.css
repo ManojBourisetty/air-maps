@@ -295,6 +295,8 @@ table.board td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 button.status { border: 0; cursor: pointer; font: inherit; color: inherit; }
 .tag.proposed { background: #f3e8fd; color: #6a1b9a; display: inline-block; margin: 6px 0; }
 .tag.existing { background: #e6f4ea; color: #137333; display: inline-block; margin: 6px 0; }
+.tag.announced { background: #e8f0fe; color: #174ea6; display: inline-block; margin: 6px 0; }
+.place-marker.announced .pm-icon { border-style: dotted; }
 .tag.sim { background: #f1f3f4; color: var(--muted); }
 .place-marker.proposed .pm-icon { border-style: dashed; opacity: .8; }
 .metar-raw { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; word-break: break-word; }

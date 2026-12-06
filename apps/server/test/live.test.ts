@@ -1,3 +1,4 @@
+// @verifies SR-1 SR-2 H1 H2 H4 H8 H9 H10 H12
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Track } from '@air-maps/core';

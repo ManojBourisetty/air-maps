@@ -1,3 +1,4 @@
+// @verifies SR-3 SR-4 H3 H5 H7 H8 H14
 import { describe, expect, it } from 'vitest';
 import {
   buildGraph, canIFlyHere, checkConformance, checkSegment, circlePolygon, IntentBook, JURISDICTIONS, launchHazardArea,

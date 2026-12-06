@@ -11,6 +11,7 @@ import { circlePolygon } from '../geo.ts';
 import type { Airspace, Hazard, HazardKind, Place, Region, RegionData } from '../types.ts';
 import * as bayArea from './bay-area.ts';
 import infrastructure from './generated/infrastructure.json' with { type: 'json' };
+import { ADDED_SITES, ANNOUNCED_ROUTES, SITE_STATUS } from './announced.ts';
 
 const VALID_UNTIL = Date.UTC(2027, 5, 30);
 const SOURCE = 'Air Maps demo dataset v2 (hypothetical vertiports, generated corridors)';
@@ -84,11 +85,29 @@ function defineRegion(d: RegionDef): RegionData {
 
 /** Proposed sites: hand-placed planning locations (no published eVTOL vertiports exist in most cities yet). */
 function markProposed(d: RegionData): RegionData {
+  // Sites announced/built in the real world that the curated dataset did not have yet.
+  const added: Place[] = Object.entries(ADDED_SITES)
+    .filter(([id]) => id.startsWith(`${d.places.find((p) => p.kind === 'vertiport')?.id.split('-')[0]}-`))
+    .map(([id, a]) => ({
+      id, code: a.code, kind: 'vertiport', name: SITE_STATUS[id]?.name ?? a.code, city: d.region.name, country: d.region.country, region: d.region.id,
+      lat: SITE_STATUS[id]!.lat!, lon: SITE_STATUS[id]!.lon!, elevationFt: a.elevationFt, pads: a.pads, noiseSensitivity: a.noise,
+    }));
   return {
     ...d,
-    places: d.places.map((p) =>
-      p.kind === 'vertiport' ? { ...p, status: p.status ?? 'proposed', source: p.source ?? 'Air Maps planning dataset (proposed site)' }
-      : p.kind === 'airport' ? { ...p, status: 'existing', source: p.source ?? 'Airport reference point (public AIP)' } : p),
+    places: [...d.places, ...added].map((p) => {
+      if (p.kind === 'airport') return { ...p, status: 'existing', source: p.source ?? 'Airport reference point (public AIP)' };
+      if (p.kind !== 'vertiport') return p;
+      const real = SITE_STATUS[p.id];
+      if (real) return { ...p, ...real };
+      return { ...p, status: p.status ?? 'proposed', source: p.source ?? 'Air Maps planning dataset (concept site — not announced by any operator)' };
+    }),
+    corridors: [
+      ...d.corridors.map((c) => ({ ...c, status: c.status ?? 'concept', source: c.source ?? 'Air Maps generated corridor (no city has published UAM corridors here)' })),
+      ...ANNOUNCED_ROUTES.filter((r) => [...d.places, ...added].some((p) => p.id === r.from) && d.places.some((p) => p.id === r.to)).map((r) => ({
+        key: `${r.from}|${r.to}`, from: r.from, to: r.to, name: r.name, layersFt: d.corridors[0]?.layersFt ?? [1000, 1500], capacityPerLayer: 4,
+        status: 'concept' as const, source: r.source,
+      })),
+    ],
   };
 }
 
@@ -113,8 +132,8 @@ export function withInfrastructure(d: RegionData): RegionData {
   const places = [...base.places, ...heliports];
   const existingPairs = new Set(base.corridors.flatMap((c) => [`${c.from}|${c.to}`, `${c.to}|${c.from}`]));
   const extra = generateCorridors(places).filter(
-    (c) => (c.from.startsWith('HP-') || c.to.startsWith('HP-')) && !existingPairs.has(`${c.from}|${c.to}`),
-  );
+    (c) => (c.from.startsWith('HP-') || c.to.startsWith('HP-') || c.from in ADDED_SITES || c.to in ADDED_SITES) && !existingPairs.has(`${c.from}|${c.to}`),
+  ).map((c) => ({ ...c, status: 'concept' as const, source: 'Air Maps generated corridor' }));
   return {
     ...base,
     region: { ...base.region, dataSource: `${base.region.dataSource} + ${(infrastructure as { sources: string[] }).sources.join(', ')}` },
