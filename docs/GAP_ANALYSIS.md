@@ -47,3 +47,20 @@ Status: ✅ addressed in MVP · 🟡 partially / simulated · 🗺️ on roadmap
 | B11 | No vertical view of a route | Altitude changes invisible on a 2‑D map | Vertical profile chart in Directions panel |
 | B12 | Arrival capacity ignored | Routes to full vertiports | Slot availability returned with each route |
 | B13 | No tests for safety‑relevant maths | Silent errors in CPA / routing | Unit tests for geodesy, airspace, router, conflicts; API tests for server |
+
+## C. Gaps discovered while building & testing the MVP
+
+Found by running the simulator and measuring alerts (avg ≈ 8.4 simultaneous conflict alerts
+for ~65 aircraft — far too many to be credible or useful).
+
+| # | Finding | Root cause | Fix | Result |
+|---|---|---|---|---|
+| C1 | Two‑way corridors produce head‑on conflicts on the same layer (worst for drones, which have one layer) | The plan modelled corridors as single centrelines, unlike roads which have lanes | **Keep‑right lanes**: each vehicle class flies a lateral offset (`LANE_OFFSET_NM`, `offsetPathRight`) | ✅ |
+| C2 | Air taxis near airports constantly alerted against airliners | Applied airliner‑vs‑airliner minima (3 nm / 1000 ft) to every mixed pair | Separate minima per pair class (mixed: 1 nm / 500 ft — demo values; real ones come from the regulator) | ✅ |
+| C3 | Back‑to‑back departures from the same pad bunch up on one corridor | No departure spacing — vertiports need a "departure clearance" cadence | 75 s spacing per pad and vehicle class; operators choose different route preferences, which spreads load | ✅ |
+| C4 | Airliner arrivals converge on the same final approach | No runway sequencing | One movement per runway every 3 min (stand‑in for approach control) | ✅ |
+| C5 | "Warning" fired for distant, slow‑developing encounters | Severity rule used OR instead of AND | Warning = imminent (≤ 20 s) **and** well inside the minima; else advisory | ✅ |
+| C6 | Remaining conflicts happen where corridors merge and when climbing through other layers | Strategic deconfliction (4‑D reservation) isn't built yet | Roadmap Phase 3 (A16) | 🗺️ |
+
+After C1–C5: **≈ 1.4 average alerts for ~63 aircraft**, and they cluster at merge points, which
+is exactly where Phase 3 deconfliction will apply.
