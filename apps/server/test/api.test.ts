@@ -20,7 +20,7 @@ function mulberry32(a: number) {
 }
 
 beforeAll(async () => {
-  engine = new LiveEngine({ random: mulberry32(42) });
+  engine = new LiveEngine({ random: mulberry32(42), regions: ['bay-area', 'london', 'shenzhen'] });
   engine.start();
   server = createServer(createApp(engine));
   await new Promise<void>((r) => server.listen(0, r));
@@ -77,9 +77,71 @@ describe('API', () => {
 
   it('validates route requests', async () => {
     expect((await post('/api/routes', { from: 'SFD' })).status).toBe(400);
-    expect((await post('/api/routes', { from: 'SFD', to: 'SJD', vehicle: 'rocket' })).status).toBe(400);
+    expect((await post('/api/routes', { from: 'SFD', to: 'SJD', vehicle: 'submarine' })).status).toBe(400);
     expect((await post('/api/routes', { from: 'SAU', to: 'SJD', vehicle: 'drone' })).status).toBe(422);
     expect((await post('/api/routes', { from: 'XXX', to: 'SJD' })).status).toBe(404);
+  });
+
+  it('lists world regions with jurisdictions, vehicles and spaceports', async () => {
+    const { body } = await get('/api/regions');
+    expect(body.regions.map((r: any) => r.id)).toEqual(['bay-area', 'london', 'shenzhen']);
+    expect(body.regions.find((r: any) => r.id === 'london').jurisdiction.id).toBe('UKCAA');
+    expect(body.spaceports.length).toBeGreaterThan(10);
+    expect(Object.keys(body.vehicles)).toContain('flying-car');
+    expect((await get('/api/regions/atlantis')).status).toBe(404);
+  });
+
+  it('serves per-region snapshots and a world view', async () => {
+    const lon = await get('/api/snapshot?region=london');
+    expect(lon.body.region).toBe('london');
+    expect(lon.body.tracks.length).toBeGreaterThan(10);
+    expect(lon.body.global.regions.length).toBe(3);
+    expect(lon.body.global.rockets.length).toBeGreaterThan(0);
+  });
+
+  it('routes jets worldwide on great circles', async () => {
+    const { status, body } = await post('/api/routes', { from: 'KSFO', to: 'EGLL', vehicle: 'airliner' });
+    expect(status).toBe(200);
+    expect(body.routes[0].distanceNm).toBeGreaterThan(4500);
+  });
+
+  it('refuses cross-city routing for air taxis', async () => {
+    const { status, body } = await post('/api/routes', { from: 'SFD', to: 'LON-BAT', vehicle: 'evtol' });
+    expect(status).toBe(422);
+    expect(body.error).toMatch(/plane or jet/);
+  });
+
+  it('routes flying cars door-to-door from a dropped pin', async () => {
+    const { status, body } = await post('/api/routes', { from: '@37.80,-122.27', to: 'SJD', vehicle: 'flying-car' });
+    expect(status).toBe(200);
+    expect(body.routes[0].legs[0].mode).toBe('drive');
+  });
+
+  it('answers "can I fly here?" with local rules', async () => {
+    const sfo = await get('/api/check?lat=37.62&lon=-122.38&alt=200&vehicle=drone');
+    expect(sfo.body.verdict).toBe('authorization');
+    const sz = await get('/api/check?lat=22.6&lon=114.0&alt=900&vehicle=drone');
+    expect(sz.body.jurisdiction.id).toBe('CAAC');
+    expect(sz.body.verdict).toBe('prohibited');
+    const ocean = await get('/api/check?lat=0&lon=-140&alt=200&vehicle=drone');
+    expect(ocean.body.reasons.join(' ')).toMatch(/Outside/);
+    expect((await get('/api/check?lat=x&lon=1')).status).toBe(400);
+  });
+
+  it('exports open GeoJSON and supports replay', async () => {
+    const { body } = await get('/api/export/london.geojson');
+    expect(body.type).toBe('FeatureCollection');
+    expect(body.features.some((f: any) => f.properties.layer === 'corridor')).toBe(true);
+    engine.tick();
+    const rep = await get(`/api/replay?region=bay-area&t=${Date.now()}`);
+    expect(rep.body.range).toHaveLength(2);
+    expect(rep.body.snapshot.replay).toBe(true);
+  });
+
+  it('includes arrivals/departures boards on places', async () => {
+    const { body } = await get('/api/places/KSFO');
+    expect(body.board).toHaveProperty('arrivals');
+    expect(body.timezone).toBe('America/Los_Angeles');
   });
 
   it('starts and ends a navigation flight', async () => {

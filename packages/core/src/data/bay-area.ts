@@ -5,22 +5,33 @@
  * volumes are HYPOTHETICAL and simplified for demonstration — NOT real aeronautical data.
  */
 import { circlePolygon } from '../geo.ts';
-import type { Airspace, Corridor, Place } from '../types.ts';
+import type { Airspace, Corridor, Hazard, Place, Region, RegionData } from '../types.ts';
 
-export const REGION = {
+export const DATA_VALID_UNTIL = Date.UTC(2027, 5, 30);
+
+export const REGION: Region = {
   id: 'bay-area',
   name: 'San Francisco Bay Area',
+  country: 'US',
+  jurisdiction: 'FAA',
   center: { lat: 37.66, lon: -122.2 },
   zoom: 9.6,
-  bounds: [-122.75, 37.25, -121.7, 38.05] as [number, number, number, number],
+  bounds: [-122.75, 37.25, -121.7, 38.05],
+  timezone: 'America/Los_Angeles',
+  locale: 'en-US',
+  dataSource: 'Air Maps demo dataset v2 (hypothetical corridors)',
+  dataValidUntil: DATA_VALID_UNTIL,
 };
 
-const airport = (id: string, name: string, code: string, city: string, lat: number, lon: number, elevationFt: number): Place => ({
+const airport = (id: string, name: string, code: string, city: string, lat: number, lon: number, elevationFt: number, finalFromDeg?: number): Place => ({
   id,
   name,
   kind: 'airport',
   code,
   city,
+  country: 'US',
+  region: 'bay-area',
+  finalFromDeg,
   lat,
   lon,
   elevationFt,
@@ -34,6 +45,8 @@ const vertiport = (id: string, name: string, city: string, lat: number, lon: num
   kind: 'vertiport',
   code: id,
   city,
+  country: 'US',
+  region: 'bay-area',
   lat,
   lon,
   elevationFt: 20,
@@ -46,6 +59,7 @@ const waypoint = (id: string, name: string, lat: number, lon: number, noise = 0.
   name,
   kind: 'waypoint',
   code: id,
+  region: 'bay-area',
   lat,
   lon,
   elevationFt: 0,
@@ -53,11 +67,11 @@ const waypoint = (id: string, name: string, lat: number, lon: number, noise = 0.
 });
 
 export const PLACES: Place[] = [
-  airport('KSFO', 'San Francisco International Airport', 'SFO', 'San Francisco', 37.6213, -122.379, 13),
-  airport('KOAK', 'Oakland International Airport', 'OAK', 'Oakland', 37.7126, -122.2197, 9),
-  airport('KSJC', 'San José Mineta International Airport', 'SJC', 'San José', 37.3639, -121.9289, 62),
-  airport('KPAO', 'Palo Alto Airport', 'PAO', 'Palo Alto', 37.4611, -122.115, 7),
-  airport('KHWD', 'Hayward Executive Airport', 'HWD', 'Hayward', 37.6592, -122.1217, 52),
+  airport('KSFO', 'San Francisco International Airport', 'SFO', 'San Francisco', 37.6213, -122.379, 13, 104),
+  airport('KOAK', 'Oakland International Airport', 'OAK', 'Oakland', 37.7126, -122.2197, 9, 120),
+  airport('KSJC', 'San José Mineta International Airport', 'SJC', 'San José', 37.3639, -121.9289, 62, 120),
+  airport('KPAO', 'Palo Alto Airport', 'PAO', 'Palo Alto', 37.4611, -122.115, 7, 130),
+  airport('KHWD', 'Hayward Executive Airport', 'HWD', 'Hayward', 37.6592, -122.1217, 52, 100),
 
   vertiport('SFD', 'SF Downtown Skyport', 'San Francisco', 37.7897, -122.3972, 6, 0.9),
   vertiport('MBY', 'Mission Bay Vertiport', 'San Francisco', 37.7706, -122.388, 4, 0.8),
@@ -147,6 +161,7 @@ export const CORRIDORS: Corridor[] = CORRIDOR_DEFS.map(([from, to, cap]) => ({
 }));
 
 const DEMO = 'Demo data — simplified, not real airspace.';
+const SRC = { source: REGION.dataSource, validUntil: DATA_VALID_UNTIL };
 
 export const AIRSPACES: Airspace[] = [
   {
@@ -158,6 +173,7 @@ export const AIRSPACES: Airspace[] = [
     polygon: circlePolygon({ lat: 37.6213, lon: -122.379 }, 4),
     authority: 'NorCal TRACON',
     notes: `Clearance required. ${DEMO}`,
+    ...SRC,
   },
   {
     id: 'OAK-C',
@@ -168,6 +184,7 @@ export const AIRSPACES: Airspace[] = [
     polygon: circlePolygon({ lat: 37.7126, lon: -122.2197 }, 3),
     authority: 'Oakland Tower',
     notes: `Two-way radio contact required. ${DEMO}`,
+    ...SRC,
   },
   {
     id: 'SJC-C',
@@ -178,6 +195,7 @@ export const AIRSPACES: Airspace[] = [
     polygon: circlePolygon({ lat: 37.3639, lon: -121.9289 }, 3),
     authority: 'San José Tower',
     notes: `Two-way radio contact required. ${DEMO}`,
+    ...SRC,
   },
   {
     id: 'NUQ-R',
@@ -188,6 +206,7 @@ export const AIRSPACES: Airspace[] = [
     polygon: circlePolygon({ lat: 37.4161, lon: -122.049 }, 1.5),
     authority: 'NASA Ames',
     notes: DEMO,
+    ...SRC,
   },
   {
     id: 'ALC-P',
@@ -198,6 +217,7 @@ export const AIRSPACES: Airspace[] = [
     polygon: circlePolygon({ lat: 37.8267, lon: -122.423 }, 0.6),
     authority: 'Demo',
     notes: DEMO,
+    ...SRC,
   },
 ];
 
@@ -214,6 +234,8 @@ export function stadiumTfr(activeFrom: number, activeTo: number): Airspace {
     activeTo,
     authority: 'FAA (NOTAM)',
     notes: `Temporary flight restriction during event. ${DEMO}`,
+    source: 'NOTAM (simulated)',
+    validUntil: activeTo,
   };
 }
 
@@ -225,3 +247,18 @@ export const AIRLINER_GATES = [
   { lat: 37.0, lon: -122.6 },
   { lat: 37.75, lon: -123.2 },
 ];
+
+export const HAZARDS: Hazard[] = [
+  { id: 'H-UCSF', name: 'UCSF Medical Center (Mission Bay)', kind: 'hospital', lat: 37.768, lon: -122.3893, radiusNm: 0.15 },
+  { id: 'H-SHC', name: 'Stanford Hospital', kind: 'hospital', lat: 37.4337, lon: -122.1752, radiusNm: 0.15 },
+  { id: 'H-ORP', name: 'Oracle Park', kind: 'stadium', lat: 37.7786, lon: -122.3893, radiusNm: 0.2 },
+  { id: 'H-CHC', name: 'Chase Center', kind: 'stadium', lat: 37.768, lon: -122.3877, radiusNm: 0.15 },
+  { id: 'H-COL', name: 'Oakland Coliseum', kind: 'stadium', lat: 37.7516, lon: -122.2005, radiusNm: 0.2 },
+  { id: 'H-SQ', name: 'San Quentin State Prison', kind: 'prison', lat: 37.9383, lon: -122.487, radiusNm: 0.3 },
+  { id: 'H-LHS', name: 'Lowell High School', kind: 'school', lat: 37.7307, lon: -122.4835, radiusNm: 0.1 },
+  { id: 'H-BHS', name: 'Berkeley High School', kind: 'school', lat: 37.8686, lon: -122.2716, radiusNm: 0.1 },
+  { id: 'H-PG', name: 'Potrero Substation', kind: 'power', lat: 37.7553, lon: -122.3858, radiusNm: 0.1 },
+  { id: 'H-DON', name: 'Don Edwards Wildlife Refuge', kind: 'wildlife', lat: 37.5, lon: -122.08, radiusNm: 0.8 },
+];
+
+export const REGION_DATA: RegionData = { region: REGION, places: PLACES, corridors: CORRIDORS, airspaces: AIRSPACES, hazards: HAZARDS };

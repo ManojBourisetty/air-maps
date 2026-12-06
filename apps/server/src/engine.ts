@@ -1,59 +1,88 @@
 import {
   bayArea,
   buildGraph,
+  checkConformance,
   computeCongestion,
   detectConflicts,
+  IntentBook,
+  JURISDICTIONS,
+  world,
   type Airspace,
+  type ConformanceAlert,
+  type GlobalLayer,
   type LiveSnapshot,
+  type Place,
+  type RegionData,
   type RoutingContext,
+  type SkyGraph,
   type Track,
 } from '@air-maps/core';
+import { LaunchScheduler } from './launches.ts';
 import { Simulator } from './simulator.ts';
 import { SlotBook } from './slots.ts';
 import type { TrafficSource } from './sources/types.ts';
 import { WeatherModel } from './weather.ts';
 
 const STALE_DROP_MS = 60_000;
+const HISTORY_EVERY_MS = 5_000;
+const HISTORY_SPAN_MS = 30 * 60_000;
 
 export interface EngineOptions {
   now?: () => number;
   random?: () => number;
+  /** Limit which regions run (default: all). */
+  regions?: string[];
   simTargets?: ConstructorParameters<typeof Simulator>[0]['targets'];
-  extraSources?: TrafficSource[];
+  /** Extra sources per region id (e.g. OpenSky ADS-B). */
+  extraSources?: Record<string, TrafficSource[]>;
 }
 
-/**
- * The live engine: fuses all sources, computes congestion, alerts and pad occupancy,
- * and produces snapshots for clients (production: stream processors over Kafka).
- */
-export class LiveEngine {
-  readonly graph = buildGraph(bayArea.PLACES, bayArea.CORRIDORS);
+export interface BoardEntry {
+  id: string;
+  callsign: string;
+  vehicle: string;
+  place: string;
+  time: number;
+  status: string;
+}
+
+/** Everything live about one region (city). Production: one stream-processing partition per region. */
+export class RegionRuntime {
+  readonly graph: SkyGraph;
   readonly weather: WeatherModel;
   readonly slots = new SlotBook();
+  readonly intents = new IntentBook();
   readonly simulator: Simulator;
   readonly sources: TrafficSource[];
   readonly staticAirspace: Airspace[];
-  private now: () => number;
-  private last?: LiveSnapshot;
+  readonly id: string;
   private congestion: Record<string, number> = {};
+  private last?: Omit<LiveSnapshot, 'global'>;
+  private history: Omit<LiveSnapshot, 'global'>[] = [];
+  private lastHistoryAt = 0;
 
-  constructor(opts: EngineOptions = {}) {
-    this.now = opts.now ?? Date.now;
-    const started = this.now();
-    this.weather = new WeatherModel(started);
-    // A stadium TFR active for the next 3 hours — demonstrates time-bounded restrictions.
-    this.staticAirspace = [...bayArea.AIRSPACES, bayArea.stadiumTfr(started - 60_000, started + 3 * 3600_000)];
-    this.simulator = new Simulator({
-      context: () => this.routingContext(),
-      targets: opts.simTargets,
-      random: opts.random,
-      now: this.now,
-    });
-    this.sources = [this.simulator, ...(opts.extraSources ?? [])];
+  constructor(
+    readonly data: RegionData,
+    private engine: LiveEngine,
+    private now: () => number,
+    opts: EngineOptions,
+  ) {
+    this.id = data.region.id;
+    this.graph = buildGraph(data.places, data.corridors, data.hazards);
+    const started = now();
+    this.weather = new WeatherModel(started, data.region.center, this.id);
+    this.staticAirspace = [...data.airspaces];
+    if (this.id === 'bay-area') this.staticAirspace.push(bayArea.stadiumTfr(started - 60_000, started + 3 * 3600_000));
+    this.simulator = new Simulator({ data, context: () => this.routingContext(), intents: this.intents, targets: opts.simTargets, random: opts.random, now });
+    this.sources = [this.simulator, ...(opts.extraSources?.[this.id] ?? [])];
+  }
+
+  get jurisdiction() {
+    return JURISDICTIONS[this.data.region.jurisdiction];
   }
 
   airspaces(t = this.now()): Airspace[] {
-    return [...this.staticAirspace, ...this.weather.cells(t)];
+    return [...this.staticAirspace, ...this.weather.cells(t), ...this.engine.launchAreasNear(this.data.region.bounds)];
   }
 
   routingContext(): RoutingContext {
@@ -64,21 +93,24 @@ export class LiveEngine {
       congestion: this.congestion,
       wind: this.weather.wind(now),
       now,
+      intents: this.intents,
+      resolvePlace: (id) => world.PLACE_BY_ID.get(id),
+      region: this.id,
     };
   }
 
   start() {
     for (const s of this.sources) s.start();
-    this.tick();
   }
 
   stop() {
     for (const s of this.sources) s.stop();
   }
 
-  tick(): LiveSnapshot {
+  tick(): Omit<LiveSnapshot, 'global'> {
     this.simulator.tick();
     const now = this.now();
+    this.intents.prune(now);
     const tracks: Track[] = [];
     const seen = new Set<string>();
     for (const s of this.sources) {
@@ -88,10 +120,22 @@ export class LiveEngine {
         tracks.push(t);
       }
     }
-    this.congestion = computeCongestion(tracks, bayArea.CORRIDORS);
+    this.congestion = computeCongestion(tracks, this.data.corridors);
+
+    // Conformance monitoring: compare each flight with its filed route.
+    const conformance: ConformanceAlert[] = [];
+    for (const t of tracks) {
+      const f = this.simulator.flights.get(t.id);
+      if (!f?.route || t.onRoad || t.altFt < 300) continue;
+      const c = checkConformance(t, f.route);
+      if (!c.conforming) {
+        conformance.push({ id: t.id, callsign: t.callsign, lateralNm: +c.lateralNm.toFixed(2), verticalFt: Math.round(c.verticalFt), lat: t.lat, lon: t.lon });
+      }
+    }
+
     const occupancy = this.simulator.padOccupancy();
     const vertiports: LiveSnapshot['vertiports'] = {};
-    for (const p of bayArea.PLACES) {
+    for (const p of this.data.places) {
       if (!p.pads) continue;
       const inUse = occupancy.get(p.id) ?? 0;
       vertiports[p.id] = {
@@ -103,10 +147,12 @@ export class LiveEngine {
     this.last = {
       type: 'snapshot',
       t: now,
+      region: this.id,
       tracks,
       congestion: this.congestion,
       vertiports,
       alerts: detectConflicts(tracks, { lookaheadSec: 60 }),
+      conformance,
       weather: { wind: this.weather.wind(now), cells: this.weather.cells(now) },
       sources: this.sources.map((s) => ({
         id: s.id,
@@ -115,14 +161,152 @@ export class LiveEngine {
         tracks: tracks.filter((t) => (s.id === 'sim' ? t.source === 'sim' : t.source !== 'sim')).length,
       })),
     };
+    if (now - this.lastHistoryAt >= HISTORY_EVERY_MS) {
+      this.history.push(this.last);
+      this.lastHistoryAt = now;
+      while (this.history.length && now - this.history[0].t > HISTORY_SPAN_MS) this.history.shift();
+    }
     return this.last;
   }
 
-  snapshot(): LiveSnapshot {
+  snapshot() {
     return this.last ?? this.tick();
   }
 
-  track(id: string): Track | undefined {
-    return this.snapshot().tracks.find((t) => t.id === id);
+  /** Replay (gap M10): the stored snapshot closest to time t. */
+  replay(t: number) {
+    if (!this.history.length) return undefined;
+    return this.history.reduce((best, s) => (Math.abs(s.t - t) < Math.abs(best.t - t) ? s : best));
+  }
+
+  historyRange(): [number, number] | null {
+    return this.history.length ? [this.history[0].t, this.history[this.history.length - 1].t] : null;
+  }
+
+  /** Arrivals / departures board (gap M11). */
+  board(placeId: string): { arrivals: BoardEntry[]; departures: BoardEntry[] } {
+    const now = this.now();
+    const arrivals: BoardEntry[] = [];
+    const departures: BoardEntry[] = [];
+    const place = (id: string) => this.graph.places.get(id)?.code ?? id;
+    for (const f of this.simulator.flights.values()) {
+      if (!f.segments.length) continue;
+      const takeoff = f.startedAt + f.padSec * 1000;
+      const arrive = this.simulator.arrivalTime(f);
+      const matches = (id: string) => id === placeId || id === this.graph.places.get(placeId)?.code;
+      if (matches(f.destination) && arrive > now - 120_000) {
+        arrivals.push({ id: f.id, callsign: f.callsign, vehicle: f.vehicle, place: place(f.origin), time: arrive, status: arrive < now ? 'Landed' : 'En route' });
+      }
+      if (matches(f.origin) && takeoff > now - 180_000) {
+        departures.push({ id: f.id, callsign: f.callsign, vehicle: f.vehicle, place: place(f.destination), time: takeoff, status: takeoff > now ? 'Boarding' : 'Departed' });
+      }
+    }
+    const sort = (xs: BoardEntry[]) => xs.sort((a, b) => a.time - b.time).slice(0, 8);
+    return { arrivals: sort(arrivals), departures: sort(departures) };
+  }
+}
+
+/**
+ * The live engine: one runtime per region plus world-level layers (rockets, launch hazard
+ * areas, region summaries). Production: regional stream processors over Kafka, deployed in
+ * multiple cloud regions for data residency.
+ */
+export class LiveEngine {
+  readonly regions = new Map<string, RegionRuntime>();
+  readonly launches: LaunchScheduler;
+  private now: () => number;
+  private globalLayer?: GlobalLayer;
+
+  constructor(opts: EngineOptions = {}) {
+    this.now = opts.now ?? Date.now;
+    this.launches = new LaunchScheduler(this.now, opts.random);
+    for (const data of world.REGIONS) {
+      if (opts.regions && !opts.regions.includes(data.region.id)) continue;
+      this.regions.set(data.region.id, new RegionRuntime(data, this, this.now, opts));
+    }
+  }
+
+  region(id: string): RegionRuntime | undefined {
+    return this.regions.get(id);
+  }
+
+  /** Default region (kept for single-region callers). */
+  get bay(): RegionRuntime {
+    return this.regions.get('bay-area') ?? [...this.regions.values()][0];
+  }
+
+  regionOf(placeId: string): RegionRuntime | undefined {
+    const p = world.PLACE_BY_ID.get(placeId);
+    return p?.region ? this.regions.get(p.region) : undefined;
+  }
+
+  regionAt(p: { lat: number; lon: number }): RegionRuntime | undefined {
+    const r = world.regionAt(p);
+    return r ? this.regions.get(r.region.id) : undefined;
+  }
+
+  launchAreasNear([w, s, e, n]: [number, number, number, number]): Airspace[] {
+    return this.launches.areas().filter((a) => a.polygon.some(([lon, lat]) => lon >= w - 2 && lon <= e + 2 && lat >= s - 2 && lat <= n + 2));
+  }
+
+  /** All airspace on Earth we know about — for worldwide fixed-wing planning. */
+  allAirspace(): Airspace[] {
+    return [...[...this.regions.values()].flatMap((r) => [...r.staticAirspace, ...r.weather.cells(this.now())]), ...this.launches.areas()];
+  }
+
+  allPlaces(): Place[] {
+    return world.ALL_PLACES;
+  }
+
+  start() {
+    this.launches.start();
+    for (const r of this.regions.values()) r.start();
+    this.tick();
+  }
+
+  stop() {
+    for (const r of this.regions.values()) r.stop();
+  }
+
+  tick() {
+    this.launches.tick();
+    const summaries = [];
+    for (const r of this.regions.values()) {
+      const s = r.tick();
+      summaries.push({ id: r.id, name: r.data.region.name, country: r.data.region.country, center: r.data.region.center, aircraft: s.tracks.length, alerts: s.alerts.length });
+    }
+    this.globalLayer = { rockets: this.launches.rockets(), launchAreas: this.launches.areas(), regions: summaries };
+  }
+
+  global(): GlobalLayer {
+    if (!this.globalLayer) this.tick();
+    return this.globalLayer!;
+  }
+
+  /** Snapshot for one region (or the world view when region is null). */
+  snapshot(regionId: string | null = 'bay-area'): LiveSnapshot {
+    const global = this.global();
+    const r = regionId ? this.regions.get(regionId) : undefined;
+    if (!r) {
+      return {
+        type: 'snapshot', t: this.now(), region: null, tracks: [], congestion: {}, vertiports: {}, alerts: [], conformance: [],
+        weather: { wind: { fromDeg: 0, speedKt: 0 }, cells: [] }, sources: [{ id: 'launch', label: 'Launch schedule', status: 'ok', tracks: global.rockets.length }], global,
+      };
+    }
+    return { ...r.snapshot(), global };
+  }
+
+  /** Every live track worldwide (for global search). */
+  allTracks(): Track[] {
+    return [...[...this.regions.values()].flatMap((r) => r.snapshot().tracks), ...this.global().rockets];
+  }
+
+  track(id: string): { track: Track; region?: RegionRuntime } | undefined {
+    for (const r of this.regions.values()) {
+      const t = r.snapshot().tracks.find((x) => x.id === id);
+      if (t) return { track: t, region: r };
+    }
+    const rocket = this.global().rockets.find((x) => x.id === id);
+    return rocket ? { track: rocket } : undefined;
   }
 }

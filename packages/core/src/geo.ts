@@ -109,3 +109,51 @@ export function offsetPathRight<T extends [number, number, ...number[]]>(pts: T[
     return [q.lon, q.lat, ...p.slice(2)] as unknown as T;
   });
 }
+
+/** Distance from p to segment a–b (nm) and the fraction along the segment of the closest point. */
+export function distanceToSegmentNm(p: LatLon, a: LatLon, b: LatLon): { distanceNm: number; t: number } {
+  const ref = p;
+  const A = toLocalNm(a, ref);
+  const B = toLocalNm(b, ref);
+  const dx = B.x - A.x;
+  const dy = B.y - A.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, -(A.x * dx + A.y * dy) / len2)) : 0;
+  return { distanceNm: Math.hypot(A.x + dx * t, A.y + dy * t), t };
+}
+
+/** Great-circle interpolation (fraction f along a→b). */
+export function interpolateGreatCircle(a: LatLon, b: LatLon, f: number): LatLon {
+  const φ1 = toRad(a.lat), λ1 = toRad(a.lon), φ2 = toRad(b.lat), λ2 = toRad(b.lon);
+  const δ = distanceNm(a, b) / EARTH_RADIUS_NM;
+  if (δ < 1e-9) return { ...a };
+  const A = Math.sin((1 - f) * δ) / Math.sin(δ);
+  const B = Math.sin(f * δ) / Math.sin(δ);
+  const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2);
+  const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2);
+  const z = A * Math.sin(φ1) + B * Math.sin(φ2);
+  return { lat: toDeg(Math.atan2(z, Math.hypot(x, y))), lon: toDeg(Math.atan2(y, x)) };
+}
+
+/** Make consecutive longitudes continuous so lines crossing the antimeridian draw correctly. */
+export function unwrapLongitudes<T extends [number, number, ...number[]]>(pts: T[]): T[] {
+  let offset = 0;
+  return pts.map((p, i) => {
+    if (i > 0) {
+      const prev = pts[i - 1][0];
+      const d = p[0] - prev;
+      if (d > 180) offset -= 360;
+      else if (d < -180) offset += 360;
+    }
+    return [p[0] + offset, ...p.slice(1)] as unknown as T;
+  });
+}
+
+/** "@37.7,-122.4" → LatLon, else undefined. */
+export function parsePoint(s: string): LatLon | undefined {
+  const m = /^@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(s.trim());
+  if (!m) return undefined;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
+}

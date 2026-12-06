@@ -16,10 +16,16 @@ function scoreText(q: string, fields: (string | undefined)[], exact: (string | u
   return best;
 }
 
-const KIND_LABEL: Record<string, string> = { airport: 'Airport', vertiport: 'Vertiport', waypoint: 'Waypoint' };
+const KIND_LABEL: Record<string, string> = { airport: 'Airport', vertiport: 'Vertiport', waypoint: 'Waypoint', spaceport: 'Spaceport' };
 
 /** Search places and live flights. Airports/vertiports rank above waypoints on ties. */
-export function search(query: string, places: Place[], tracks: Track[] = [], limit = 8): SearchResult[] {
+export function search(
+  query: string,
+  places: Place[],
+  tracks: Track[] = [],
+  limit = 8,
+  regions: { id: string; name: string; country: string; center: { lat: number; lon: number } }[] = [],
+): SearchResult[] {
   const q = norm(query.trim());
   if (!q) return [];
   const results: SearchResult[] = [];
@@ -31,11 +37,17 @@ export function search(query: string, places: Place[], tracks: Track[] = [], lim
       id: p.id,
       kind: p.kind,
       title: p.name,
-      subtitle: [KIND_LABEL[p.kind], p.code, p.city].filter(Boolean).join(' · '),
+      subtitle: [KIND_LABEL[p.kind], p.code, p.city, p.country].filter(Boolean).join(' · '),
       lat: p.lat,
       lon: p.lon,
       score: s + kindBoost,
+      region: p.region,
     });
+  }
+  for (const r of regions) {
+    const s = scoreText(q, [r.name, r.country], [r.name]);
+    if (!s) continue;
+    results.push({ id: r.id, kind: 'region', title: r.name, subtitle: `City region · ${r.country}`, lat: r.center.lat, lon: r.center.lon, score: s + 5, region: r.id });
   }
   for (const t of tracks) {
     const s = scoreText(q, [t.callsign, t.id], [t.callsign]);
@@ -48,6 +60,7 @@ export function search(query: string, places: Place[], tracks: Track[] = [], lim
       lat: t.lat,
       lon: t.lon,
       score: s - 3,
+      region: t.region,
     });
   }
   return results.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, limit);

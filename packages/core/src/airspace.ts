@@ -51,7 +51,7 @@ export function altitudeWithin(z: Airspace, altFt: number): boolean {
 
 /** Zones that forbid flight outright (vs. needing a clearance). */
 export function isBlocking(z: Airspace): boolean {
-  return z.type === 'prohibited' || z.type === 'tfr' || z.type === 'weather' || z.type === 'restricted';
+  return z.type === 'prohibited' || z.type === 'tfr' || z.type === 'weather' || z.type === 'restricted' || z.type === 'launch';
 }
 
 export interface SegmentCheck {

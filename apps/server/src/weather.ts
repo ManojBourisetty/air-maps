@@ -1,36 +1,45 @@
-import { circlePolygon, destination, type Airspace, type Wind } from '@air-maps/core';
+import { circlePolygon, destination, type Airspace, type LatLon, type Wind } from '@air-maps/core';
 
 /**
- * Simulated weather (gap A5): a slowly veering prevailing westerly and a storm cell that
- * drifts across the bay. Production: METAR/TAF, winds aloft, radar nowcasts.
+ * Simulated weather (gap A5) per region: a slowly veering prevailing wind and a storm cell
+ * drifting across the area. Production: METAR/TAF, winds aloft, radar nowcasts.
  */
 export class WeatherModel {
-  constructor(private startedAt = Date.now()) {}
+  private seed: number;
+  constructor(
+    private startedAt = Date.now(),
+    private center: LatLon = { lat: 37.66, lon: -122.2 },
+    private id = 'bay-area',
+  ) {
+    this.seed = [...id].reduce((s, c) => s + c.charCodeAt(0), 0);
+  }
 
   wind(t = Date.now()): Wind {
     const m = (t - this.startedAt) / 60_000;
     return {
-      fromDeg: Math.round(285 + 20 * Math.sin(m / 9)),
+      fromDeg: Math.round((285 + this.seed * 37 + 20 * Math.sin(m / 9)) % 360),
       speedKt: Math.round(14 + 6 * Math.sin(m / 5 + 1)),
     };
   }
 
-  /** Storm cell crossing from the Pacific to the East Bay every 40 minutes. */
+  /** Storm cell crossing the region every 40 minutes. */
   cells(t = Date.now()): Airspace[] {
     const periodMs = 40 * 60_000;
     const phase = ((t - this.startedAt) % periodMs) / periodMs;
-    const start = { lat: 37.55, lon: -122.62 };
-    const center = destination(start, 70, 4 + phase * 34);
+    const start = destination(this.center, 250, 22);
+    const c = destination(start, 70, 4 + phase * 34);
     return [
       {
-        id: 'WX-1',
+        id: `WX-${this.id}`,
         name: 'Convective cell (thunderstorm)',
         type: 'weather',
         floorFt: 0,
         ceilingFt: 18000,
-        polygon: circlePolygon(center, 2.6, 36),
+        polygon: circlePolygon(c, 2.6, 36),
         authority: 'Weather (simulated)',
         notes: 'Moving ENE ≈ 50 kt. Avoid by 5 nm in production.',
+        source: 'Simulated weather model',
+        validUntil: t + 10 * 60_000,
       },
     ];
   }

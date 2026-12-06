@@ -8,9 +8,13 @@ export interface ConflictOptions {
 }
 
 /** Separation minima (horizontal nm, vertical ft) for a pair. Demo values, not regulatory. */
+const JETS = new Set(['airliner', 'bizjet']);
+const SLOW_VFR = new Set(['light', 'balloon', 'glider', 'airship']);
+
 export function separationMinima(a: Track, b: Track): { h: number; v: number } {
-  if (a.vehicle === 'airliner' && b.vehicle === 'airliner') return { h: 3, v: 1000 };
-  if (a.vehicle === 'airliner' || b.vehicle === 'airliner') return { h: 1, v: 500 };
+  if (JETS.has(a.vehicle) && JETS.has(b.vehicle)) return { h: 3, v: 1000 };
+  if (JETS.has(a.vehicle) || JETS.has(b.vehicle)) return { h: 1, v: 500 };
+  if (SLOW_VFR.has(a.vehicle) || SLOW_VFR.has(b.vehicle)) return { h: 0.5, v: 500 };
   if (a.vehicle === 'drone' && b.vehicle === 'drone') return { h: 0.1, v: 100 };
   return { h: 0.3, v: 300 };
 }
@@ -53,7 +57,8 @@ export function closestApproach(a: Track, b: Track, lookaheadSec: number): Cpa {
 export function detectConflicts(tracks: Track[], opts: ConflictOptions = {}): ConflictAlert[] {
   const lookahead = opts.lookaheadSec ?? 60;
   const minAlt = opts.minAltFt ?? 300;
-  const airborne = tracks.filter((t) => t.altFt >= minAlt);
+  // Rockets are separated by hazard areas, not pairwise minima; road-mode flying cars aren't flying.
+  const airborne = tracks.filter((t) => t.altFt >= minAlt && t.vehicle !== 'rocket' && !t.onRoad);
   const cell = 0.1;
   const grid = new Map<string, Track[]>();
   const keyOf = (x: number, y: number) => `${x}:${y}`;

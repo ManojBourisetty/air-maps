@@ -2,17 +2,21 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import {
-  bayArea,
+  canIFlyHere,
+  JURISDICTIONS,
+  parsePoint,
   planRoutes,
   RoutingError,
   search,
+  VEHICLE_GROUPS,
   VEHICLES,
+  world,
   zonesAt,
   type Route,
   type RoutePreference,
   type VehicleType,
 } from '@air-maps/core';
-import type { LiveEngine } from './engine.ts';
+import type { LiveEngine, RegionRuntime } from './engine.ts';
 import { SLOT_MINUTES } from './slots.ts';
 
 type Handler = (ctx: { req: IncomingMessage; res: ServerResponse; params: string[]; query: URLSearchParams; body: any }) => unknown;
@@ -30,6 +34,7 @@ const MIME: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
+  '.geojson': 'application/geo+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
 };
@@ -39,23 +44,31 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
   const on = (method: string, path: string, handler: Handler) =>
     routes.push({ method, pattern: new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), handler });
 
+  const regionOrThrow = (id: string): RegionRuntime => {
+    const r = engine.region(decodeURIComponent(id));
+    if (!r) throw new HttpError(404, `Unknown region: ${id}`, 'not-found');
+    return r;
+  };
   const place = (id: string) => {
-    const p = engine.graph.places.get(decodeURIComponent(id));
+    const p = world.PLACE_BY_ID.get(decodeURIComponent(id));
     if (!p) throw new HttpError(404, `Unknown place: ${id}`, 'not-found');
     return p;
   };
+  const endpointRegion = (id: string) => {
+    const pt = parsePoint(id);
+    return pt ? engine.regionAt(pt) : engine.regionOf(id);
+  };
 
-  const slotExtra = (placeId: string) => (start: number) =>
-    engine.simulator.arrivalsBetween(placeId, start, start + SLOT_MINUTES * 60_000);
+  const slotExtra = (r: RegionRuntime, placeId: string) => (start: number) =>
+    r.simulator.arrivalsBetween(placeId, start, start + SLOT_MINUTES * 60_000);
 
-  const withSlot = (r: Route): Route => {
-    const dest = engine.graph.places.get(r.legs.at(-1)!.to)!;
-    if (!dest.pads) return r;
-    const w = engine.slots.window(dest, r.arriveAt, slotExtra(dest.id)(engine.slots.windowStart(r.arriveAt)));
-    const out = { ...r, arrivalSlot: w, warnings: [...r.warnings] };
-    if (w.booked >= w.capacity) {
-      out.warnings.push({ code: 'slot-unavailable', message: `${dest.name} has no free landing slot at arrival time` });
-    }
+  const withSlot = (r: RegionRuntime | undefined, route: Route): Route => {
+    const dest = world.PLACE_BY_ID.get(route.legs.filter((l) => l.mode === 'air').at(-1)!.to);
+    const rr = dest?.region ? engine.region(dest.region) : r;
+    if (!dest?.pads || !rr) return route;
+    const w = rr.slots.window(dest, route.arriveAt, slotExtra(rr, dest.id)(rr.slots.windowStart(route.arriveAt)));
+    const out = { ...route, arrivalSlot: w, warnings: [...route.warnings] };
+    if (w.booked >= w.capacity) out.warnings.push({ code: 'slot-unavailable', message: `${dest.name} has no free landing slot at arrival time` });
     return out;
   };
 
@@ -71,92 +84,152 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     return { from, to, vehicle, preference, departAt, alternatives: body?.alternatives !== false };
   };
 
-  const plan = (body: any) => {
+  /** Pick the routing context: a city region for corridor vehicles, the whole world for fixed-wing. */
+  const plan = (body: any): { routes: Route[]; region?: RegionRuntime } => {
+    const req = parseRouteRequest(body);
+    const profile = VEHICLES[req.vehicle];
+    for (const id of [req.from, req.to]) if (!parsePoint(id) && !world.PLACE_BY_ID.has(id)) throw new HttpError(404, `Unknown place: ${id}`, 'unknown-place');
     try {
-      return planRoutes(parseRouteRequest(body), engine.routingContext()).map(withSlot);
+      if (profile.routing === 'airway') {
+        const r = endpointRegion(req.from) ?? engine.bay;
+        const ctx = { ...r.routingContext(), airspaces: engine.allAirspace() };
+        return { routes: planRoutes(req, ctx).map((x) => withSlot(r, x)), region: r };
+      }
+      const ra = endpointRegion(req.from);
+      const rb = endpointRegion(req.to);
+      if (!ra || !rb) throw new HttpError(422, 'That point is outside every supported city region', 'no-route');
+      if (ra !== rb) {
+        throw new HttpError(422, `${profile.label}s fly within one city region — ${ra.data.region.name} → ${rb.data.region.name} needs a plane or jet`, 'no-route');
+      }
+      return { routes: planRoutes(req, ra.routingContext()).map((x) => withSlot(ra, x)), region: ra };
     } catch (e) {
       if (e instanceof RoutingError) throw new HttpError(e.code === 'unknown-place' ? 404 : 422, e.message, e.code);
       throw e;
     }
   };
 
-  on('GET', '/api/health', () => ({ ok: true, t: Date.now() }));
+  on('GET', '/api/health', () => ({ ok: true, t: Date.now(), regions: engine.regions.size }));
 
-  on('GET', '/api/region', () => ({
-    region: bayArea.REGION,
-    places: bayArea.PLACES,
-    corridors: bayArea.CORRIDORS,
-    airspaces: engine.airspaces(),
+  on('GET', '/api/regions', () => ({
+    regions: [...engine.regions.values()].map((r) => ({ ...r.data.region, jurisdiction: r.jurisdiction })),
+    spaceports: world.SPACEPORTS,
     vehicles: VEHICLES,
+    vehicleGroups: VEHICLE_GROUPS,
+    jurisdictions: JURISDICTIONS,
   }));
 
-  on('GET', '/api/snapshot', () => engine.snapshot());
+  const regionPayload = (r: RegionRuntime) => ({
+    region: r.data.region,
+    jurisdiction: r.jurisdiction,
+    places: r.data.places,
+    corridors: r.data.corridors,
+    airspaces: r.airspaces(),
+    hazards: r.data.hazards,
+    vehicles: VEHICLES,
+  });
+  on('GET', '/api/regions/:id', ({ params }) => regionPayload(regionOrThrow(params[0])));
+  /** Back-compat: default region. */
+  on('GET', '/api/region', () => regionPayload(engine.bay));
+
+  on('GET', '/api/snapshot', ({ query }) => engine.snapshot(query.get('region') ?? 'bay-area'));
+
+  on('GET', '/api/replay', ({ query }) => {
+    const r = regionOrThrow(query.get('region') ?? 'bay-area');
+    const t = Number(query.get('t') ?? Date.now());
+    const s = r.replay(t);
+    return { range: r.historyRange(), snapshot: s ? { ...s, global: engine.global(), replay: true } : null };
+  });
 
   on('GET', '/api/search', ({ query }) => ({
-    results: search(query.get('q') ?? '', bayArea.PLACES, engine.snapshot().tracks, Number(query.get('limit') ?? 8)),
+    results: search(
+      query.get('q') ?? '',
+      engine.allPlaces(),
+      engine.allTracks(),
+      Number(query.get('limit') ?? 8),
+      [...engine.regions.values()].map((r) => r.data.region),
+    ),
   }));
 
   on('GET', '/api/places/:id', ({ params }) => {
     const p = place(params[0]);
-    const snap = engine.snapshot();
+    const r = p.region ? engine.region(p.region) : undefined;
     const now = Date.now();
+    if (!r) return { place: p, live: null, slots: [], wind: null, airspace: [], corridors: [], board: { arrivals: [], departures: [] }, region: null };
+    const snap = r.snapshot();
     return {
       place: p,
+      region: r.id,
+      timezone: r.data.region.timezone,
+      jurisdiction: r.jurisdiction,
       live: snap.vertiports[p.id] ?? null,
-      slots: p.pads ? engine.slots.windows(p, now, 6, slotExtra(p.id)) : [],
+      slots: p.pads ? r.slots.windows(p, now, 6, slotExtra(r, p.id)) : [],
       wind: snap.weather.wind,
-      airspace: zonesAt(p, 1000, engine.airspaces(), now).map(({ id, name, type, floorFt, ceilingFt }) => ({ id, name, type, floorFt, ceilingFt })),
-      corridors: (engine.graph.adjacency.get(p.id) ?? []).map((e) => ({ key: e.corridor.key, name: e.corridor.name, to: e.to.id })),
+      airspace: zonesAt(p, 1000, r.airspaces(), now).map(({ id, name, type, floorFt, ceilingFt, source, validUntil }) => ({ id, name, type, floorFt, ceilingFt, source, validUntil })),
+      corridors: (r.graph.adjacency.get(p.id) ?? []).map((e) => ({ key: e.corridor.key, name: e.corridor.name, to: e.to.id })),
+      board: r.board(p.id),
+      hazards: r.data.hazards.filter((h) => Math.hypot(h.lat - p.lat, (h.lon - p.lon) * Math.cos((p.lat * Math.PI) / 180)) * 60 < 1),
     };
   });
 
   on('GET', '/api/flights/:id', ({ params }) => {
-    const t = engine.track(decodeURIComponent(params[0]));
-    if (!t) throw new HttpError(404, 'Flight not found (it may have landed)', 'not-found');
-    const f = engine.simulator.flights.get(t.id);
-    return { track: t, route: f?.route ?? null };
+    const found = engine.track(decodeURIComponent(params[0]));
+    if (!found) throw new HttpError(404, 'Flight not found (it may have landed)', 'not-found');
+    const f = found.region?.simulator.flights.get(found.track.id);
+    return { track: found.track, route: f?.route ?? null, region: found.region?.id ?? null };
   });
 
-  on('POST', '/api/routes', ({ body }) => ({ routes: plan(body) }));
+  on('POST', '/api/routes', ({ body }) => ({ routes: plan(body).routes }));
 
-  /** Start navigation: plans the route and flies it as "ownship". */
+  /** Start navigation: plans the route, reserves its 4-D intent and flies it as "ownship". */
   on('POST', '/api/flights', ({ body }) => {
-    const routes = plan({ ...body, alternatives: body?.routeId ? true : false });
+    const { routes, region } = plan({ ...body, alternatives: body?.routeId ? true : false });
     const route = routes.find((r) => r.id === body?.routeId) ?? routes[0];
-    const dest = engine.graph.places.get(route.legs.at(-1)!.to)!;
+    if (VEHICLES[route.vehicle].routing !== 'corridor' || !region) {
+      throw new HttpError(422, 'Navigation mode is available for air taxis, drones, helicopters and flying cars', 'bad-request');
+    }
+    const dest = world.PLACE_BY_ID.get(route.legs.filter((l) => l.mode === 'air').at(-1)!.to);
     let slot;
-    if (dest.pads) {
+    if (dest?.pads) {
       try {
-        slot = engine.slots.book(dest, route.arriveAt, slotExtra(dest.id)(engine.slots.windowStart(route.arriveAt)));
+        slot = region.slots.book(dest, route.arriveAt, slotExtra(region, dest.id)(region.slots.windowStart(route.arriveAt)));
       } catch {
         slot = undefined; // proceed; warning already on the route
       }
     }
-    const f = engine.simulator.flyRoute(route);
-    return { flightId: f.id, route, slot };
+    const f = region.simulator.flyRoute(route);
+    return { flightId: f.id, route, slot, region: region.id };
   });
 
   on('DELETE', '/api/flights/:id', ({ params }) => {
-    const f = engine.simulator.flights.get(decodeURIComponent(params[0]));
-    if (!f?.ownship) throw new HttpError(404, 'No such navigation flight', 'not-found');
-    engine.simulator.flights.delete(f.id);
-    return { ok: true };
+    const id = decodeURIComponent(params[0]);
+    for (const r of engine.regions.values()) {
+      const f = r.simulator.flights.get(id);
+      if (f?.ownship) {
+        r.simulator.flights.delete(id);
+        r.intents.release(id);
+        return { ok: true };
+      }
+    }
+    throw new HttpError(404, 'No such navigation flight', 'not-found');
   });
 
+  const padRegion = (id: string) => {
+    const p = place(id);
+    const r = p.region ? engine.region(p.region) : undefined;
+    if (!p.pads || !r) throw new HttpError(400, `${p.name} does not take slot bookings`, 'bad-request');
+    return { p, r };
+  };
   on('GET', '/api/vertiports/:id/slots', ({ params, query }) => {
-    const p = place(params[0]);
-    if (!p.pads) throw new HttpError(400, `${p.name} does not take slot bookings`, 'bad-request');
+    const { p, r } = padRegion(params[0]);
     const from = Number(query.get('from') ?? Date.now());
     const count = Math.min(36, Number(query.get('count') ?? 6));
-    return { place: p.id, slotMinutes: SLOT_MINUTES, windows: engine.slots.windows(p, from, count, slotExtra(p.id)) };
+    return { place: p.id, slotMinutes: SLOT_MINUTES, windows: r.slots.windows(p, from, count, slotExtra(r, p.id)) };
   });
-
   on('POST', '/api/vertiports/:id/slots', ({ params, body }) => {
-    const p = place(params[0]);
-    if (!p.pads) throw new HttpError(400, `${p.name} does not take slot bookings`, 'bad-request');
+    const { p, r } = padRegion(params[0]);
     const t = Number(body?.at ?? Date.now());
     try {
-      return { booked: engine.slots.book(p, t, slotExtra(p.id)(engine.slots.windowStart(t))) };
+      return { booked: r.slots.book(p, t, slotExtra(r, p.id)(r.slots.windowStart(t))) };
     } catch (e) {
       throw new HttpError(409, (e as Error).message, 'slot-full');
     }
@@ -166,8 +239,50 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     const lat = Number(query.get('lat'));
     const lon = Number(query.get('lon'));
     const alt = Number(query.get('alt') ?? 1000);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { airspaces: engine.airspaces() };
-    return { airspaces: zonesAt({ lat, lon }, alt, engine.airspaces(), Date.now()) };
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { airspaces: engine.bay.airspaces() };
+    const r = engine.regionAt({ lat, lon });
+    const zones = r ? r.airspaces() : engine.launches.areas();
+    return { airspaces: zonesAt({ lat, lon }, alt, zones, Date.now()) };
+  });
+
+  /** "Can I fly here?" — any point on Earth, any vehicle, local rules (gap M7). */
+  on('GET', '/api/check', ({ query }) => {
+    const lat = Number(query.get('lat'));
+    const lon = Number(query.get('lon'));
+    const alt = Number(query.get('alt') ?? 200);
+    const vehicle = (query.get('vehicle') ?? 'drone') as VehicleType;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new HttpError(400, 'lat/lon required', 'bad-request');
+    if (!VEHICLE_TYPES.includes(vehicle)) throw new HttpError(400, `Unknown vehicle "${vehicle}"`, 'bad-request');
+    const r = engine.regionAt({ lat, lon });
+    const result = canIFlyHere({ lat, lon }, alt, vehicle, {
+      airspaces: r ? r.airspaces() : engine.launches.areas(),
+      hazards: r?.data.hazards ?? [],
+      jurisdiction: r?.jurisdiction,
+      region: r?.id,
+    });
+    if (!r) result.reasons.push('Outside Air Maps city coverage — local data unavailable; check your national authority');
+    return result;
+  });
+
+  /** Open data export (gap M14): no lock-in — take the region's aeronautical layers with you. */
+  on('GET', '/api/export/:id', ({ params, res }) => {
+    const r = regionOrThrow(params[0].replace(/\.geojson$/, ''));
+    const fc = {
+      type: 'FeatureCollection',
+      metadata: { region: r.data.region, jurisdiction: r.jurisdiction, generatedAt: new Date().toISOString(), license: 'Demo data — not for navigation' },
+      features: [
+        ...r.airspaces().map((z) => ({ type: 'Feature', properties: { layer: 'airspace', ...z, polygon: undefined }, geometry: { type: 'Polygon', coordinates: [z.polygon] } })),
+        ...r.data.corridors.map((c) => {
+          const a = r.graph.places.get(c.from)!;
+          const b = r.graph.places.get(c.to)!;
+          return { type: 'Feature', properties: { layer: 'corridor', ...c }, geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] } };
+        }),
+        ...r.data.places.map((p) => ({ type: 'Feature', properties: { layer: 'place', ...p }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })),
+        ...r.data.hazards.map((h) => ({ type: 'Feature', properties: { layer: 'hazard', ...h }, geometry: { type: 'Point', coordinates: [h.lon, h.lat] } })),
+      ],
+    };
+    res.setHeader('content-disposition', `attachment; filename="air-maps-${r.id}.geojson"`);
+    return fc;
   });
 
   const serveStatic = (req: IncomingMessage, res: ServerResponse): boolean => {
@@ -217,6 +332,6 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
 }
 
 function send(res: ServerResponse, status: number, data: unknown) {
-  res.writeHead(status, { 'content-type': 'application/json' });
+  if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(data));
 }

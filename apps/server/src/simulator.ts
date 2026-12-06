@@ -1,5 +1,4 @@
 import {
-  bayArea,
   bearingDeg,
   destination,
   distanceNm,
@@ -8,8 +7,12 @@ import {
   offsetPathRight,
   planRoutes,
   VEHICLES,
+  type IntentBook,
+  type LatLon,
   type Place,
+  type RegionData,
   type Route,
+  type RoutePreference,
   type RoutingContext,
   type Track,
   type VehicleType,
@@ -26,6 +29,7 @@ interface Segment {
   gsKt: number;
   corridor?: string;
   layerFt?: number;
+  onRoad?: boolean;
 }
 
 export interface SimFlight {
@@ -36,27 +40,33 @@ export interface SimFlight {
   destination: string;
   segments: Segment[];
   startedAt: number;
-  /** seconds on the pad before take-off and after landing */
+  /** seconds on the pad before take-off */
   padSec: number;
   totalSec: number;
   route?: Route;
   ownship?: boolean;
+  /** Free-flying behaviour for balloons/gliders (no segments). */
+  free?: { kind: 'balloon' | 'glider'; center: LatLon; alt: number; phase: number };
+  /** Simulated navigation error: drifts off the filed route (exercises conformance monitoring). */
+  driftNm?: number;
 }
 
 export interface SimulatorOptions {
-  /** Target number of airborne aircraft per type. */
-  targets?: Partial<Record<VehicleType, number>>;
-  /** Returns the live routing context (congestion, weather, airspace). */
+  data: RegionData;
+  /** Returns the live routing context (graph, congestion, weather, airspace, intents). */
   context: () => RoutingContext;
+  intents?: IntentBook;
+  targets?: Partial<Record<VehicleType, number>>;
   random?: () => number;
   now?: () => number;
 }
 
-const AIRLINE_PREFIX = ['UAL', 'SWA', 'ASA', 'DAL', 'AAL', 'JBU'];
-const PREFIX: Record<VehicleType, string> = { airliner: '', evtol: 'ATX', drone: 'DRN', helicopter: 'HLX' };
-const RUNWAY_FINAL_FROM: Record<string, number> = { KSFO: 104, KOAK: 120, KSJC: 120 };
+const AIRLINE_PREFIX = ['ALX', 'SKW', 'NVA', 'ORB', 'ZEN', 'CMT'];
+const PREFIX: Partial<Record<VehicleType, string>> = {
+  evtol: 'ATX', drone: 'DRN', helicopter: 'HLX', 'flying-car': 'FCR', light: 'N', bizjet: 'BJX', balloon: 'BLN', glider: 'GLD', airship: 'ASH',
+};
 
-/** Simulated traffic source: realistic-looking flights flown along planned routes. */
+/** Simulated traffic for one region: every vehicle class, flown along planned routes. */
 export class Simulator implements TrafficSource {
   id = 'sim';
   label = 'Simulator';
@@ -64,24 +74,36 @@ export class Simulator implements TrafficSource {
   private seq = 0;
   private rand: () => number;
   private now: () => number;
-  private targets: Record<VehicleType, number>;
-  /** Last departure time per (origin, vehicle) — departures are spaced like a real vertiport would. */
+  private targets: Record<string, number>;
   private lastDeparture = new Map<string, number>();
   private warming = false;
+  private pads: Place[];
+  private airports: Place[];
+  private gates: LatLon[];
 
   constructor(private opts: SimulatorOptions) {
     this.rand = opts.random ?? Math.random;
     this.now = opts.now ?? Date.now;
-    this.targets = { evtol: 40, drone: 22, helicopter: 5, airliner: 10, ...opts.targets };
+    const d = opts.data;
+    this.pads = d.places.filter((p) => p.kind === 'vertiport' || p.kind === 'airport');
+    this.airports = d.places.filter((p) => p.kind === 'airport');
+    const vp = d.places.filter((p) => p.kind === 'vertiport').length;
+    // Traffic scales with the size of the region's network.
+    const s = Math.max(0.5, Math.min(1.4, vp / 10));
+    this.targets = {
+      evtol: Math.round(32 * s), drone: Math.round(18 * s), helicopter: 4, 'flying-car': Math.round(5 * s),
+      airliner: Math.min(10, this.airports.length * 3), bizjet: 2, light: 3, balloon: 1, glider: 2, airship: 1,
+      ...opts.targets,
+    };
+    this.gates = [0, 72, 144, 216, 288].map((b) => destination(d.region.center, b + 20, 55));
   }
 
   start() {
-    // Warm start: populate with flights already part-way along their routes.
     this.warming = true;
     for (const v of Object.keys(this.targets) as VehicleType[]) {
       for (let i = 0; i < this.targets[v]; i++) {
         const f = this.spawn(v);
-        if (f) f.startedAt -= this.rand() * f.totalSec * 1000 * 0.9;
+        if (f && !f.free) f.startedAt -= this.rand() * f.totalSec * 1000 * 0.9;
       }
     }
     this.warming = false;
@@ -93,12 +115,14 @@ export class Simulator implements TrafficSource {
     return 'ok' as const;
   }
 
-  /** Advance the simulation: retire finished flights, spawn replacements. */
   tick() {
     const now = this.now();
     for (const [id, f] of this.flights) {
-      if (now - f.startedAt > f.totalSec * 1000 && !f.ownship) this.flights.delete(id);
-      else if (f.ownship && now - f.startedAt > f.totalSec * 1000 + 30_000) this.flights.delete(id);
+      const grace = f.ownship ? 30_000 : 0;
+      if (now - f.startedAt > f.totalSec * 1000 + grace) {
+        this.flights.delete(id);
+        this.opts.intents?.release(id);
+      }
     }
     const counts: Record<string, number> = {};
     for (const f of this.flights.values()) if (!f.ownship) counts[f.vehicle] = (counts[f.vehicle] ?? 0) + 1;
@@ -111,20 +135,22 @@ export class Simulator implements TrafficSource {
     const now = this.now();
     const out: Track[] = [];
     for (const f of this.flights.values()) {
-      const t = trackAt(f, now);
-      if (t) out.push(t);
+      const t = trackAt(f, now, this.opts.context().wind);
+      if (t) out.push({ ...t, region: this.opts.data.region.id });
     }
     return out;
   }
 
   /** Fly a user-planned route as "ownship" (navigation mode). */
   flyRoute(route: Route, callsign = 'YOU'): SimFlight {
-    const ctx = this.opts.context();
-    const f = this.makeFlight(route.vehicle, route.legs[0].from, route.legs.at(-1)!.to, route, ctx.wind, callsign);
+    const f = this.makeFlight(route.vehicle, route.legs[0].from, route.legs.at(-1)!.to, route, this.opts.context().wind, callsign);
     f.ownship = true;
     f.padSec = 5;
-    f.totalSec = f.segments.at(-1)!.startSec + f.segments.at(-1)!.durSec + f.padSec;
+    const shift = f.segments[0].startSec - 5;
+    for (const s of f.segments) s.startSec -= shift;
+    f.totalSec = f.segments.at(-1)!.startSec + f.segments.at(-1)!.durSec + 5;
     this.flights.set(f.id, f);
+    this.opts.intents?.reserve(route, f.id);
     return f;
   }
 
@@ -135,70 +161,109 @@ export class Simulator implements TrafficSource {
   private nextId(v: VehicleType) {
     this.seq++;
     const num = 100 + Math.floor(this.rand() * 899);
-    const prefix = v === 'airliner' ? this.pick(AIRLINE_PREFIX) : PREFIX[v];
-    return { id: `sim-${this.seq}`, callsign: `${prefix}${num}` };
+    const prefix = v === 'airliner' ? this.pick(AIRLINE_PREFIX) : PREFIX[v] ?? 'UNK';
+    const suffix = v === 'light' ? `${num}${String.fromCharCode(65 + Math.floor(this.rand() * 26))}` : String(num);
+    return { id: `${this.opts.data.region.id}-${this.seq}`, callsign: `${prefix}${suffix}` };
   }
 
   spawn(v: VehicleType): SimFlight | undefined {
-    return v === 'airliner' ? this.spawnAirliner() : this.spawnLocal(v);
+    switch (VEHICLES[v].routing) {
+      case 'corridor':
+        return this.spawnCorridor(v);
+      case 'airway':
+        return v === 'light' ? this.spawnLight() : this.spawnJet(v);
+      default:
+        return v === 'airship' ? this.spawnAirship() : v === 'rocket' ? undefined : this.spawnFree(v as 'balloon' | 'glider');
+    }
   }
 
-  private spawnLocal(v: VehicleType): SimFlight | undefined {
+  private spacingOk(key: string, ms: number) {
+    if (this.warming) return true;
+    if (this.now() - (this.lastDeparture.get(key) ?? -Infinity) < ms) return false;
+    this.lastDeparture.set(key, this.now());
+    return true;
+  }
+
+  private spawnCorridor(v: VehicleType): SimFlight | undefined {
     const ctx = this.opts.context();
-    const pads = bayArea.PLACES.filter((p) => p.kind === 'vertiport' || (v !== 'drone' && p.kind === 'airport'));
+    const pads = this.pads.filter((p) => v !== 'drone' || p.kind === 'vertiport');
     for (let attempt = 0; attempt < 6; attempt++) {
       const a = this.pick(pads);
       const b = this.pick(pads);
       const d = distanceNm(a, b);
       if (a.id === b.id || d < 3 || (v === 'drone' && d > 10)) continue;
-      const depKey = `${a.id}|${v}`;
-      if (!this.warming && this.now() - (this.lastDeparture.get(depKey) ?? -Infinity) < 75_000) continue;
-      // Operators differ: most fly fastest, some avoid congestion or noise — spreads traffic across corridors/layers.
+      if (!this.spacingOk(`${a.id}|${v}`, 75_000)) continue;
       const r = this.rand();
-      const preference = r < 0.55 ? 'fastest' : r < 0.85 ? 'least-congested' : 'quietest';
+      const preference: RoutePreference = r < 0.55 ? 'fastest' : r < 0.85 ? 'least-congested' : 'quietest';
+      // Flying cars start from a street address near the pad and drive there first.
+      const from = v === 'flying-car' ? `@${(a.lat + (this.rand() - 0.5) * 0.04).toFixed(4)},${(a.lon + (this.rand() - 0.5) * 0.04).toFixed(4)}` : a.id;
       try {
-        const [route] = planRoutes({ from: a.id, to: b.id, vehicle: v, alternatives: false, preference }, ctx);
-        this.lastDeparture.set(depKey, this.now());
+        const [route] = planRoutes({ from, to: b.id, vehicle: v, alternatives: false, preference }, ctx);
         const f = this.makeFlight(v, a.id, b.id, route, ctx.wind);
+        if (v !== 'flying-car' && this.rand() < 0.04) f.driftNm = 1.2;
         this.flights.set(f.id, f);
+        this.opts.intents?.reserve(route, f.id);
         return f;
       } catch {
-        // unreachable pair (range / airspace) — try another
+        // unreachable pair (range / airspace / road access) — try another
       }
     }
     return undefined;
   }
 
-  private spawnAirliner(): SimFlight | undefined {
-    const airport = this.pick(bayArea.PLACES.filter((p) => RUNWAY_FINAL_FROM[p.id] !== undefined));
-    const gate = this.pick(bayArea.AIRLINER_GATES);
-    const faf = destination(airport, RUNWAY_FINAL_FROM[airport.id], 10);
+  private spawnJet(v: VehicleType): SimFlight | undefined {
+    const airports = this.airports.filter((p) => p.finalFromDeg !== undefined);
+    if (!airports.length) return undefined;
+    const airport = this.pick(airports);
+    const gate = this.pick(this.gates);
+    const finalFrom = airport.finalFromDeg!;
+    const faf = destination(airport, finalFrom, 10);
     const arrival = this.rand() < 0.55;
-    // Runway sequencing: one movement per runway every 3 minutes (approach control's job).
-    const seqKey = `${airport.id}|runway`;
-    if (!this.warming && this.now() - (this.lastDeparture.get(seqKey) ?? -Infinity) < 180_000) return undefined;
-    this.lastDeparture.set(seqKey, this.now());
-    const pts: [number, number, number][] = [
-      [gate.lon, gate.lat, 11000],
-      [faf.lon, faf.lat, 3000],
-      [airport.lon, airport.lat, airport.elevationFt],
-    ];
-    if (!arrival) {
-      // Departures climb out straight ahead (opposite the final approach), then turn to the gate.
-      const climb = destination(airport, RUNWAY_FINAL_FROM[airport.id] + 180, 8);
-      pts.splice(0, 3, [airport.lon, airport.lat, airport.elevationFt], [climb.lon, climb.lat, 4000], [gate.lon, gate.lat, 12000]);
-    }
-    const { id, callsign } = this.nextId('airliner');
-    const segments = buildSegments(pts, 210, this.opts.context().wind);
+    if (!this.spacingOk(`${airport.id}|runway`, 150_000)) return undefined;
+    const pts: [number, number, number][] = arrival
+      ? [[gate.lon, gate.lat, 11000], [faf.lon, faf.lat, 3000], [airport.lon, airport.lat, airport.elevationFt]]
+      : (() => {
+          const climb = destination(airport, finalFrom + 180, 8);
+          return [[airport.lon, airport.lat, airport.elevationFt], [climb.lon, climb.lat, 4000], [gate.lon, gate.lat, 12000]] as [number, number, number][];
+        })();
+    return this.addSegmentsFlight(v, pts, v === 'bizjet' ? 230 : 210, arrival ? '—' : airport.code!, arrival ? airport.code! : '—');
+  }
+
+  private spawnLight(): SimFlight | undefined {
+    if (this.airports.length < 2) return undefined;
+    const a = this.pick(this.airports);
+    const b = this.pick(this.airports.filter((x) => x.id !== a.id));
+    const alt = 3500 + Math.floor(this.rand() * 3) * 1000; // VFR above the UAM layers
+    const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
+    return this.addSegmentsFlight('light', [[a.lon, a.lat, a.elevationFt], [mid.lon, mid.lat, alt], [b.lon, b.lat, b.elevationFt]], 110, a.code!, b.code!);
+  }
+
+  private spawnAirship(): SimFlight {
+    const c = this.opts.data.region.center;
+    const brg = this.rand() * 360;
+    const a = destination(c, brg, 18);
+    const b = destination(c, brg + 180, 18);
+    return this.addSegmentsFlight('airship', [[a.lon, a.lat, 1800], [b.lon, b.lat, 1800]], 35, '—', '—');
+  }
+
+  private spawnFree(kind: 'balloon' | 'glider'): SimFlight {
+    const c = this.opts.data.region.center;
+    const center = destination(c, this.rand() * 360, 4 + this.rand() * 14);
+    const { id, callsign } = this.nextId(kind);
     const f: SimFlight = {
-      id,
-      callsign,
-      vehicle: 'airliner',
-      origin: arrival ? '—' : airport.code!,
-      destination: arrival ? airport.code! : '—',
-      segments,
-      startedAt: this.now(),
-      padSec: 0,
+      id, callsign, vehicle: kind, origin: '—', destination: '—', segments: [], startedAt: this.now(), padSec: 0,
+      totalSec: 15 * 60 + this.rand() * 15 * 60,
+      free: { kind, center, alt: kind === 'balloon' ? 1500 + this.rand() * 1500 : 3500 + this.rand() * 2500, phase: this.rand() * Math.PI * 2 },
+    };
+    this.flights.set(id, f);
+    return f;
+  }
+
+  private addSegmentsFlight(v: VehicleType, pts: [number, number, number][], kt: number, origin: string, dest: string): SimFlight {
+    const { id, callsign } = this.nextId(v);
+    const segments = buildSegments(pts, () => kt, this.opts.context().wind);
+    const f: SimFlight = {
+      id, callsign, vehicle: v, origin, destination: dest, segments, startedAt: this.now(), padSec: 0,
       totalSec: segments.at(-1)!.startSec + segments.at(-1)!.durSec,
     };
     this.flights.set(id, f);
@@ -210,24 +275,30 @@ export class Simulator implements TrafficSource {
     const legOf = legLookup(route);
     // Fly the keep-right lane, not the corridor centreline.
     const lanePath = offsetPathRight(route.path, LANE_OFFSET_NM[v]);
-    const segs = buildSegments(lanePath, VEHICLES[v].cruiseKt, wind, (i) => {
-      const leg = legOf(i);
-      return leg ? { corridor: leg.corridor, layerFt: leg.layerFt } : {};
-    }, route.profile.map((p) => p.distanceNm));
+    const cum = route.profile.map((p) => p.distanceNm);
+    const segs = buildSegments(
+      lanePath,
+      (i) => {
+        const leg = legOf(i);
+        if (leg?.mode === 'drive') return VEHICLES[v].driveKt ?? 22;
+        if (leg?.mode === 'ground') return 18;
+        return VEHICLES[v].cruiseKt;
+      },
+      wind,
+      (i) => {
+        const leg = legOf(i);
+        if (!leg) return {};
+        if (leg.mode !== 'air') return { onRoad: true };
+        return leg.corridor.startsWith('access:') ? {} : { corridor: leg.corridor, layerFt: leg.layerFt };
+      },
+      cum,
+    );
     const padSec = 40 + this.rand() * 60;
     for (const s of segs) s.startSec += padSec;
     const last = segs.at(-1)!;
     return {
-      id: ids.id,
-      callsign: callsign ?? ids.callsign,
-      vehicle: v,
-      origin,
-      destination: dest,
-      segments: segs,
-      startedAt: this.now(),
-      padSec,
-      totalSec: last.startSec + last.durSec + 45,
-      route,
+      id: ids.id, callsign: callsign ?? ids.callsign, vehicle: v, origin, destination: dest, segments: segs,
+      startedAt: this.now(), padSec, totalSec: last.startSec + last.durSec + 45, route,
     };
   }
 
@@ -236,7 +307,7 @@ export class Simulator implements TrafficSource {
     const now = this.now();
     const m = new Map<string, number>();
     for (const f of this.flights.values()) {
-      if (f.vehicle === 'airliner') continue;
+      if (!f.route) continue;
       const el = (now - f.startedAt) / 1000;
       const flightEnd = f.segments.at(-1)!.startSec + f.segments.at(-1)!.durSec;
       if (el >= 0 && el < f.padSec) m.set(f.origin, (m.get(f.origin) ?? 0) + 1);
@@ -245,12 +316,16 @@ export class Simulator implements TrafficSource {
     return m;
   }
 
+  arrivalTime(f: SimFlight): number {
+    return f.startedAt + (f.segments.at(-1)?.startSec ?? 0) * 1000 + (f.segments.at(-1)?.durSec ?? 0) * 1000;
+  }
+
   /** Scheduled arrivals per destination in [from, to). */
   arrivalsBetween(placeId: string, from: number, to: number): number {
     let n = 0;
     for (const f of this.flights.values()) {
-      if (f.destination !== placeId) continue;
-      const arrive = f.startedAt + (f.segments.at(-1)!.startSec + f.segments.at(-1)!.durSec) * 1000;
+      if (f.destination !== placeId || !f.segments.length) continue;
+      const arrive = this.arrivalTime(f);
       if (arrive >= from && arrive < to) n++;
     }
     return n;
@@ -273,9 +348,9 @@ function legLookup(route: Route) {
 
 function buildSegments(
   pts: [number, number, number][],
-  tasKt: number,
+  speedKt: (i: number) => number,
   wind: Wind | undefined,
-  meta: (i: number) => { corridor?: string; layerFt?: number } = () => ({}),
+  meta: (i: number) => Partial<Segment> = () => ({}),
   cumDist?: number[],
 ): Segment[] {
   const w = wind ?? { fromDeg: 0, speedKt: 0 };
@@ -286,17 +361,38 @@ function buildSegments(
     const b = { lon: pts[i + 1][0], lat: pts[i + 1][1] };
     const d = cumDist ? cumDist[i + 1] - cumDist[i] : distanceNm(a, b);
     if (d < 1e-4) continue;
+    const m = meta(i);
     const trackDeg = bearingDeg(a, b);
-    const gsKt = groundSpeedOnTrack(trackDeg, tasKt, w);
+    const gsKt = m.onRoad ? speedKt(i) : groundSpeedOnTrack(trackDeg, speedKt(i), w);
     const durSec = (d / gsKt) * 3600;
-    segs.push({ from: pts[i], to: pts[i + 1], startSec: t, durSec, trackDeg, gsKt, ...meta(i) });
+    segs.push({ from: pts[i], to: pts[i + 1], startSec: t, durSec, trackDeg, gsKt, ...m });
     t += durSec;
   }
   return segs;
 }
 
-export function trackAt(f: SimFlight, now: number): Track | undefined {
+function freeTrack(f: SimFlight, el: number, now: number, wind?: Wind): Track {
+  const fr = f.free!;
+  const base = {
+    id: f.id, callsign: f.callsign, vehicle: f.vehicle, source: 'sim' as const, trust: 'simulated' as const, updatedAt: now,
+    origin: '—', destination: '—', progress: el / f.totalSec,
+  };
+  if (fr.kind === 'balloon') {
+    // Drifts with the wind (balloons go where the air goes).
+    const w = wind ?? { fromDeg: 270, speedKt: 8 };
+    const speed = Math.max(3, w.speedKt * 0.6);
+    const p = destination(fr.center, w.fromDeg + 180, (speed * el) / 3600);
+    return { ...base, lat: p.lat, lon: p.lon, altFt: Math.round(fr.alt + 200 * Math.sin(el / 120)), headingDeg: (w.fromDeg + 180) % 360, groundSpeedKt: Math.round(speed), verticalRateFpm: Math.round(100 * Math.cos(el / 120)) };
+  }
+  // Glider thermalling: circles while slowly climbing and drifting.
+  const ang = fr.phase + el / 25;
+  const p = destination(fr.center, (ang * 180) / Math.PI, 0.4);
+  return { ...base, lat: p.lat, lon: p.lon, altFt: Math.round(fr.alt + (el % 600)), headingDeg: ((ang * 180) / Math.PI + 90) % 360, groundSpeedKt: 50, verticalRateFpm: 100 };
+}
+
+export function trackAt(f: SimFlight, now: number, wind?: Wind): Track | undefined {
   const el = (now - f.startedAt) / 1000;
+  if (f.free) return el >= 0 && el <= f.totalSec ? freeTrack(f, el, now, wind) : undefined;
   if (el < f.padSec && !f.ownship) return undefined; // on the pad — counted in occupancy, not drawn
   const segs = f.segments;
   const last = segs.at(-1)!;
@@ -306,28 +402,35 @@ export function trackAt(f: SimFlight, now: number): Track | undefined {
   const u = Math.max(0, Math.min(1, (el - seg.startSec) / seg.durSec));
   const [lon0, lat0, alt0] = seg.from;
   const [lon1, lat1, alt1] = seg.to;
-  const airborne = el >= segs[0].startSec && el < flightEnd;
-  if (!airborne && !f.ownship) return undefined;
+  const moving = el >= segs[0].startSec && el < flightEnd;
+  if (!moving && !f.ownship) return undefined;
+  let lat = lat0 + (lat1 - lat0) * u;
+  let lon = lon0 + (lon1 - lon0) * u;
+  const progress = Math.max(0, Math.min(1, (el - segs[0].startSec) / (flightEnd - segs[0].startSec)));
+  if (f.driftNm && progress > 0.3 && !seg.onRoad) {
+    const p = destination({ lat, lon }, seg.trackDeg + 90, f.driftNm * Math.min(1, (progress - 0.3) / 0.3));
+    lat = p.lat;
+    lon = p.lon;
+  }
   return {
     id: f.id,
     callsign: f.callsign,
     vehicle: f.vehicle,
-    lat: lat0 + (lat1 - lat0) * u,
-    lon: lon0 + (lon1 - lon0) * u,
+    lat,
+    lon,
     altFt: Math.round(alt0 + (alt1 - alt0) * u),
     headingDeg: seg.trackDeg,
-    groundSpeedKt: airborne ? Math.round(seg.gsKt) : 0,
-    verticalRateFpm: airborne ? Math.round(((alt1 - alt0) / seg.durSec) * 60) : 0,
+    groundSpeedKt: moving ? Math.round(seg.gsKt) : 0,
+    verticalRateFpm: moving && !seg.onRoad ? Math.round(((alt1 - alt0) / seg.durSec) * 60) : 0,
     source: 'sim',
     trust: 'simulated',
     updatedAt: now,
     origin: f.origin,
     destination: f.destination,
-    progress: Math.max(0, Math.min(1, (el - segs[0].startSec) / (flightEnd - segs[0].startSec))),
-    corridor: airborne ? seg.corridor : undefined,
-    layerFt: airborne && alt0 === alt1 ? seg.layerFt : undefined,
+    progress,
+    corridor: moving ? seg.corridor : undefined,
+    layerFt: moving && alt0 === alt1 ? seg.layerFt : undefined,
     isOwnship: f.ownship,
+    onRoad: seg.onRoad && moving ? true : undefined,
   };
 }
-
-export type { Place };
