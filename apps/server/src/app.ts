@@ -16,7 +16,15 @@ import {
   type RoutePreference,
   type VehicleType,
 } from '@air-maps/core';
+import { AuthorizationService, ValidationError, volumeAround, volumesFromRoute } from './authorization/service.ts';
+import { Store } from './db.ts';
 import type { LiveEngine, RegionRuntime } from './engine.ts';
+import { latestRadar } from './live/radar.ts';
+import { log } from './log.ts';
+import { minimumSafeAltitudeFt } from './live/terrain.ts';
+
+const within = <T,>(p: Promise<T>, ms: number): Promise<T | undefined> =>
+  Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]).catch(() => undefined);
 import { SLOT_MINUTES } from './slots.ts';
 
 type Handler = (ctx: { req: IncomingMessage; res: ServerResponse; params: string[]; query: URLSearchParams; body: any }) => unknown;
@@ -39,7 +47,33 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
 };
 
-export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {}) {
+export interface AppOptions {
+  staticDir?: string;
+  authorizations?: AuthorizationService;
+  corsOrigin?: string;
+  /** Requests per minute per client IP (token bucket). */
+  rateLimitPerMin?: number;
+  /** Trust X-Forwarded-For (behind a load balancer). */
+  trustProxy?: boolean;
+}
+
+const MAX_BODY = 1_000_000;
+
+export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
+  const buckets = new Map<string, { tokens: number; at: number }>();
+  const limit = opts.rateLimitPerMin ?? 600;
+  const allow = (ip: string) => {
+    const now = Date.now();
+    const b = buckets.get(ip) ?? { tokens: limit, at: now };
+    b.tokens = Math.min(limit, b.tokens + ((now - b.at) / 60_000) * limit);
+    b.at = now;
+    if (buckets.size > 50_000) buckets.clear();
+    buckets.set(ip, b);
+    if (b.tokens < 1) return false;
+    b.tokens -= 1;
+    return true;
+  };
+  const authz = opts.authorizations ?? new AuthorizationService(engine, new Store(':memory:'));
   const routes: { method: string; pattern: RegExp; handler: Handler }[] = [];
   const on = (method: string, path: string, handler: Handler) =>
     routes.push({ method, pattern: new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), handler });
@@ -50,7 +84,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     return r;
   };
   const place = (id: string) => {
-    const p = world.PLACE_BY_ID.get(decodeURIComponent(id));
+    const p = engine.catalog.get(decodeURIComponent(id));
     if (!p) throw new HttpError(404, `Unknown place: ${id}`, 'not-found');
     return p;
   };
@@ -63,7 +97,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     r.simulator.arrivalsBetween(placeId, start, start + SLOT_MINUTES * 60_000);
 
   const withSlot = (r: RegionRuntime | undefined, route: Route): Route => {
-    const dest = world.PLACE_BY_ID.get(route.legs.filter((l) => l.mode === 'air').at(-1)!.to);
+    const dest = engine.catalog.get(route.legs.filter((l) => l.mode === 'air').at(-1)!.to);
     const rr = dest?.region ? engine.region(dest.region) : r;
     if (!dest?.pads || !rr) return route;
     const w = rr.slots.window(dest, route.arriveAt, slotExtra(rr, dest.id)(rr.slots.windowStart(route.arriveAt)));
@@ -88,7 +122,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
   const plan = (body: any): { routes: Route[]; region?: RegionRuntime } => {
     const req = parseRouteRequest(body);
     const profile = VEHICLES[req.vehicle];
-    for (const id of [req.from, req.to]) if (!parsePoint(id) && !world.PLACE_BY_ID.has(id)) throw new HttpError(404, `Unknown place: ${id}`, 'unknown-place');
+    for (const id of [req.from, req.to]) if (!parsePoint(id) && !engine.catalog.has(id)) throw new HttpError(404, `Unknown place: ${id}`, 'unknown-place');
     try {
       if (profile.routing === 'airway') {
         const r = endpointRegion(req.from) ?? engine.bay;
@@ -108,7 +142,25 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     }
   };
 
-  on('GET', '/api/health', () => ({ ok: true, t: Date.now(), regions: engine.regions.size }));
+  on('GET', '/api/health', () => ({ ok: true, t: Date.now(), regions: engine.regions.size, mode: engine.mode }));
+
+  /** Data feed status for operators and the UI's source panel. */
+  on('GET', '/api/status', () => ({
+    mode: engine.mode,
+    airports: { count: engine.catalog.airports.length, source: engine.catalog.source },
+    launches: { label: engine.launches.label, status: engine.launches.status() },
+    tfr: engine.tfr ? { status: engine.tfr.status(), count: engine.tfr.areas().length, lastError: engine.tfr.lastError || undefined } : null,
+    regions: [...engine.regions.values()].map((r) => ({ id: r.id, sources: r.snapshot().sources })),
+  }));
+
+  on('GET', '/api/launches', () => ({ source: engine.launches.label, launches: engine.launches.upcoming() }));
+
+  on('GET', '/api/radar', async () => ({ radar: await latestRadar() }));
+
+  on('GET', '/api/weather', ({ query }) => {
+    const r = regionOrThrow(query.get('region') ?? 'bay-area');
+    return { source: r.weather.label, live: r.weather.live, wind: r.weather.wind(), observations: r.weather.observations(), cells: r.weather.cells() };
+  });
 
   on('GET', '/api/regions', () => ({
     regions: [...engine.regions.values()].map((r) => ({ ...r.data.region, jurisdiction: r.jurisdiction })),
@@ -167,6 +219,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
       airspace: zonesAt(p, 1000, r.airspaces(), now).map(({ id, name, type, floorFt, ceilingFt, source, validUntil }) => ({ id, name, type, floorFt, ceilingFt, source, validUntil })),
       corridors: (r.graph.adjacency.get(p.id) ?? []).map((e) => ({ key: e.corridor.key, name: e.corridor.name, to: e.to.id })),
       board: r.board(p.id),
+      metar: r.weather.observations().find((o) => o.station === p.id) ?? null,
       hazards: r.data.hazards.filter((h) => Math.hypot(h.lat - p.lat, (h.lon - p.lon) * Math.cos((p.lat * Math.PI) / 180)) * 60 < 1),
     };
   });
@@ -178,7 +231,32 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     return { track: found.track, route: f?.route ?? null, region: found.region?.id ?? null };
   });
 
-  on('POST', '/api/routes', ({ body }) => ({ routes: plan(body).routes }));
+  /** Terrain clearance (real elevation data): warn when a fixed-wing route would be below the minimum safe altitude. */
+  const withTerrain = async (route: Route): Promise<Route> => {
+    if (!engine.terrain || VEHICLES[route.vehicle].routing !== 'airway') return route;
+    const air = route.path.slice(1, -1);
+    if (air.length < 2) return route;
+    const t = await within(engine.terrain.maxAlongFt(air, route.distanceNm > 500 ? 10 : 2, route.distanceNm > 500 ? 7 : 9), 5000);
+    if (!t) return route;
+    const msa = minimumSafeAltitudeFt(t.maxFt);
+    const out = { ...route, terrainMaxFt: t.maxFt, minimumSafeAltitudeFt: msa, warnings: [...route.warnings] };
+    if (route.maxAltFt < msa) {
+      out.warnings.push({ code: 'terrain', message: `Terrain up to ${t.maxFt.toLocaleString()} ft MSL on this route — minimum safe altitude ${msa.toLocaleString()} ft; cruise is ${route.maxAltFt.toLocaleString()} ft` });
+    }
+    return out;
+  };
+
+  on('POST', '/api/routes', async ({ body }) => ({ routes: await Promise.all(plan(body).routes.map(withTerrain)) }));
+
+  on('GET', '/api/terrain', async ({ query }) => {
+    const lat = Number(query.get('lat'));
+    const lon = Number(query.get('lon'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new HttpError(400, 'lat/lon required', 'bad-request');
+    if (!engine.terrain) throw new HttpError(503, 'Terrain service disabled in sim mode', 'unavailable');
+    const ft = await within(engine.terrain.elevationFt(lat, lon), 5000);
+    if (ft === undefined) throw new HttpError(503, 'Terrain tiles unreachable', 'unavailable');
+    return { lat, lon, elevationFt: ft, source: 'AWS Terrain Tiles (Mapzen terrarium; SRTM/NED/GMTED)' };
+  });
 
   /** Start navigation: plans the route, reserves its 4-D intent and flies it as "ownship". */
   on('POST', '/api/flights', ({ body }) => {
@@ -187,7 +265,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     if (VEHICLES[route.vehicle].routing !== 'corridor' || !region) {
       throw new HttpError(422, 'Navigation mode is available for air taxis, drones, helicopters and flying cars', 'bad-request');
     }
-    const dest = world.PLACE_BY_ID.get(route.legs.filter((l) => l.mode === 'air').at(-1)!.to);
+    const dest = engine.catalog.get(route.legs.filter((l) => l.mode === 'air').at(-1)!.to);
     let slot;
     if (dest?.pads) {
       try {
@@ -246,7 +324,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
   });
 
   /** "Can I fly here?" — any point on Earth, any vehicle, local rules (gap M7). */
-  on('GET', '/api/check', ({ query }) => {
+  on('GET', '/api/check', async ({ query }) => {
     const lat = Number(query.get('lat'));
     const lon = Number(query.get('lon'));
     const alt = Number(query.get('alt') ?? 200);
@@ -261,6 +339,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
       region: r?.id,
     });
     if (!r) result.reasons.push('Outside Air Maps city coverage — local data unavailable; check your national authority');
+    if (engine.terrain) result.groundElevationFt = await within(engine.terrain.elevationFt(lat, lon), 4000);
     return result;
   });
 
@@ -285,6 +364,50 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
     return fc;
   });
 
+  // ---------------------------------------------------------------- Flight authorizations (gap M17)
+  /** Owner = an anonymous per-device ID until accounts (OIDC) are added; scopes listing/cancel. */
+  const ownerOf = (req: IncomingMessage) => {
+    const o = String(req.headers['x-airmaps-owner'] ?? '');
+    if (!/^[A-Za-z0-9-]{16,64}$/.test(o)) throw new HttpError(401, 'x-airmaps-owner header required', 'unauthorized');
+    return o;
+  };
+  on('POST', '/api/authorizations', async ({ req, body }) => {
+    const owner = ownerOf(req);
+    let volumes = body?.volumes;
+    if (!volumes && body?.route?.path) volumes = volumesFromRoute(body.route as Route);
+    if (!volumes && body?.area) {
+      const a = body.area;
+      volumes = [volumeAround(Number(a.lat), Number(a.lon), Math.min(5, Math.max(0.02, Number(a.radiusNm) || 0.25)), Number(a.ceilingFt) || 400, Number(a.start), Number(a.end))];
+    }
+    try {
+      return { authorization: await authz.file(owner, { vehicle: body?.vehicle, operator: body?.operator, purpose: body?.purpose, routeId: body?.route?.id, volumes }) };
+    } catch (e) {
+      if (e instanceof ValidationError) throw new HttpError(400, e.message, 'bad-request');
+      throw e;
+    }
+  });
+  on('GET', '/api/authorizations', ({ req }) => ({ authorizations: authz.list(ownerOf(req)), utm: authz.utmLabel }));
+  on('GET', '/api/authorizations/:id', ({ req, params }) => {
+    const found = authz.get(params[0]);
+    if (!found || found.owner !== ownerOf(req)) throw new HttpError(404, 'Not found', 'not-found');
+    return { authorization: found.doc };
+  });
+  on('DELETE', '/api/authorizations/:id', async ({ req, params }) => {
+    try {
+      return { authorization: await authz.cancel(ownerOf(req), params[0]) };
+    } catch (e) {
+      if (e instanceof ValidationError) throw new HttpError(404, 'Not found', 'not-found');
+      throw e;
+    }
+  });
+  /** ASTM F3548 USS API: other USSs fetch our operational intent details (bearer token required). */
+  on('GET', '/uss/v1/operational_intents/:id', ({ req, params }) => {
+    if (!/^Bearer \S+/.test(String(req.headers.authorization ?? ''))) throw new HttpError(401, 'Bearer token required', 'unauthorized');
+    const d = authz.ussDetails(params[0]);
+    if (!d) throw new HttpError(404, 'Operational intent not found', 'not-found');
+    return d;
+  });
+
   const serveStatic = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (!opts.staticDir || req.method !== 'GET') return false;
     const url = new URL(req.url ?? '/', 'http://x');
@@ -299,21 +422,35 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
 
   return async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    res.setHeader('access-control-allow-origin', '*');
-    res.setHeader('access-control-allow-headers', 'content-type');
+    res.setHeader('access-control-allow-origin', opts.corsOrigin ?? '*');
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
+    res.setHeader('x-frame-options', 'SAMEORIGIN');
+    res.setHeader('permissions-policy', 'geolocation=(self), camera=(), microphone=()');
+    res.setHeader('access-control-allow-headers', 'content-type, x-airmaps-owner, authorization');
     res.setHeader('access-control-allow-methods', 'GET,POST,DELETE,OPTIONS');
     if (req.method === 'OPTIONS') return void res.writeHead(204).end();
+    const ip = (opts.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
+    if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/uss/')) && !allow(ip)) {
+      res.setHeader('retry-after', '10');
+      return send(res, 429, { error: 'Too many requests', code: 'rate-limited' });
+    }
 
     const route = routes.find((r) => r.method === req.method && r.pattern.test(url.pathname));
     if (!route) {
-      if (!url.pathname.startsWith('/api/') && serveStatic(req, res)) return;
+      if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/uss/') && serveStatic(req, res)) return;
       return send(res, 404, { error: 'Not found', code: 'not-found' });
     }
     try {
       let body: any;
       if (req.method === 'POST') {
         const chunks: Buffer[] = [];
-        for await (const c of req) chunks.push(c as Buffer);
+        let size = 0;
+        for await (const c of req) {
+          size += (c as Buffer).length;
+          if (size > MAX_BODY) throw new HttpError(413, 'Request body too large', 'too-large');
+          chunks.push(c as Buffer);
+        }
         const raw = Buffer.concat(chunks).toString('utf8');
         try {
           body = raw ? JSON.parse(raw) : {};
@@ -325,7 +462,7 @@ export function createApp(engine: LiveEngine, opts: { staticDir?: string } = {})
       send(res, 200, await route.handler({ req, res, params, query: url.searchParams, body }));
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, code: e.code });
-      console.error(e);
+      log.error('request failed', { method: req.method, path: url.pathname, error: (e as Error).message, stack: (e as Error).stack });
       send(res, 500, { error: 'Internal error', code: 'internal' });
     }
   };

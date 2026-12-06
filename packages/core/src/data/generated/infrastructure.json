@@ -1,0 +1,2204 @@
+{
+ "generatedAt": "2026-12-06T22:27:46.198Z",
+ "sources": [
+  "OurAirports (public domain)"
+ ],
+ "regions": {
+  "bay-area": {
+   "heliports": [
+    {
+     "id": "HP-5CA3",
+     "name": "San Rafel Private Heliport",
+     "lat": 37.94660186767578,
+     "lon": -122.48699951171875,
+     "elevationFt": 5,
+     "municipality": "San Rafel"
+    },
+    {
+     "id": "HP-60CA",
+     "name": "Q Area Heliport",
+     "lat": 38.044898986816406,
+     "lon": -122.00700378417969,
+     "elevationFt": 49,
+     "municipality": "Concord"
+    },
+    {
+     "id": "HP-81CL",
+     "name": "Sandhill Heliport",
+     "lat": 37.92129898071289,
+     "lon": -122.19599914550781,
+     "elevationFt": 956,
+     "municipality": "Orinda"
+    },
+    {
+     "id": "HP-CA26",
+     "name": "Hall of Justice Heliport",
+     "lat": 37.774898529052734,
+     "lon": -122.40499877929688,
+     "elevationFt": 118,
+     "municipality": "San Francisco"
+    },
+    {
+     "id": "HP-CA27",
+     "name": "Alcatraz Heliport",
+     "lat": 37.825912,
+     "lon": -122.421448,
+     "elevationFt": 135,
+     "municipality": "San Francisco"
+    },
+    {
+     "id": "HP-CL86",
+     "name": "McCandless Towers Heliport",
+     "lat": 37.385503,
+     "lon": -121.972414,
+     "elevationFt": 201,
+     "municipality": "Santa Clara"
+    },
+    {
+     "id": "HP-JMC",
+     "name": "Commodore Center Heliport",
+     "lat": 37.87852,
+     "lon": -122.51297,
+     "elevationFt": 7,
+     "municipality": "Mill Valley"
+    },
+    {
+     "id": "HP-LA22",
+     "name": "PG&E Livermore Training Center Heliport",
+     "lat": 37.699064,
+     "lon": -121.709742,
+     "elevationFt": 572,
+     "municipality": "Livermore"
+    },
+    {
+     "id": "HP-US-0225",
+     "name": "Treasure Island Helipad",
+     "lat": 37.819896,
+     "lon": -122.364774,
+     "elevationFt": 7,
+     "municipality": "San Francisco"
+    },
+    {
+     "id": "HP-US-2771",
+     "name": "Pillar Point Air Force Station Helipad",
+     "lat": 37.49699,
+     "lon": -122.49875,
+     "elevationFt": 0,
+     "municipality": "Half Moon Bay"
+    },
+    {
+     "id": "HP-US-7269",
+     "name": "Skyline Helipad",
+     "lat": 37.84417,
+     "lon": -122.19627,
+     "elevationFt": 1344,
+     "municipality": "Oakland"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-15CA",
+     "name": "Stanford Health Care East",
+     "kind": "hospital",
+     "lat": 37.435195,
+     "lon": -122.174588,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-2CN5",
+     "name": "Regional Medical Center Of San Jose H1",
+     "kind": "hospital",
+     "lat": 37.3625,
+     "lon": -121.850278,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-7CL0",
+     "name": "Childrens Hospital Oakland Alternate",
+     "kind": "hospital",
+     "lat": 37.821525,
+     "lon": -122.295958,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-7CL1",
+     "name": "UCSF Benioff Childrens Hospital",
+     "kind": "hospital",
+     "lat": 37.836169,
+     "lon": -122.266741,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-88CA",
+     "name": "Regional Medical Center San Jose H2",
+     "kind": "hospital",
+     "lat": 37.361464,
+     "lon": -121.848503,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CA33",
+     "name": "Santa Clara Valley Medical Center",
+     "kind": "hospital",
+     "lat": 37.313264,
+     "lon": -121.934354,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CA63",
+     "name": "John Muir Walnut Creek Medical Center",
+     "kind": "hospital",
+     "lat": 37.912845,
+     "lon": -122.041449,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CL64",
+     "name": "Washington Hospital Parking Structure",
+     "kind": "hospital",
+     "lat": 37.557473,
+     "lon": -121.978139,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CN02",
+     "name": "San Francisco VA Medical Center",
+     "kind": "hospital",
+     "lat": 37.783331,
+     "lon": -122.506389,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-0292",
+     "name": "Good Samaritan Hospital",
+     "kind": "hospital",
+     "lat": 37.253217,
+     "lon": -121.947479,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-0295",
+     "name": "John Muir Mt. Diablo Medical Center",
+     "kind": "hospital",
+     "lat": 37.9241,
+     "lon": -121.7337,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-0297",
+     "name": "Kaiser Permanente Medical Center Santa Clara",
+     "kind": "hospital",
+     "lat": 37.334947,
+     "lon": -121.999816,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-1206",
+     "name": "Stanford Health Care-Valleycare",
+     "kind": "hospital",
+     "lat": 37.694414,
+     "lon": -121.880897,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-2772",
+     "name": "UCSF Medical Center at Mission Bay",
+     "kind": "hospital",
+     "lat": 37.766614,
+     "lon": -122.390361,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-2776",
+     "name": "Stanford Health Care West",
+     "kind": "hospital",
+     "lat": 37.4346,
+     "lon": -122.17755,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-4138",
+     "name": "Kaiser Permanente Antioch Medical Center Helport",
+     "kind": "hospital",
+     "lat": 37.95192,
+     "lon": -121.77434,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-4978",
+     "name": "Sutter Medical Center Castro Valley",
+     "kind": "hospital",
+     "lat": 37.698958,
+     "lon": -122.089262,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-6186",
+     "name": "Sutter Delta Medical Center",
+     "kind": "hospital",
+     "lat": 37.98361,
+     "lon": -121.80152,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-7165",
+     "name": "VA Medical Center Livermore",
+     "kind": "hospital",
+     "lat": 37.6271,
+     "lon": -121.75961,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-8689",
+     "name": "Mills Peninsula Medical Center",
+     "kind": "hospital",
+     "lat": 37.591796,
+     "lon": -122.383818,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "new-york": {
+   "heliports": [
+    {
+     "id": "HP-01NJ",
+     "name": "Albert Guido Memorial Heliport",
+     "lat": 40.739956,
+     "lon": -74.136128,
+     "elevationFt": 10,
+     "municipality": "Newark"
+    },
+    {
+     "id": "HP-05NJ",
+     "name": "Paulus Hook Pier Heliport",
+     "lat": 40.713385,
+     "lon": -74.03203,
+     "elevationFt": 7,
+     "municipality": "Jersey City"
+    },
+    {
+     "id": "HP-07NJ",
+     "name": "Hackensack UMC Palisades Heliport",
+     "lat": 40.793666,
+     "lon": -73.994863,
+     "elevationFt": 10,
+     "municipality": "North Bergen"
+    },
+    {
+     "id": "HP-13JY",
+     "name": "Hess Port Reading Heliport",
+     "lat": 40.64440155029297,
+     "lon": -74.24530029296875,
+     "elevationFt": 70,
+     "municipality": "Port Reading"
+    },
+    {
+     "id": "HP-17NJ",
+     "name": "CMC Steel New Jersey Heliport",
+     "lat": 40.486198,
+     "lon": -74.322098,
+     "elevationFt": 32,
+     "municipality": "Sayreville"
+    },
+    {
+     "id": "HP-1JY3",
+     "name": "Mbna Heliport",
+     "lat": 40.73640060424805,
+     "lon": -74.17720031738281,
+     "elevationFt": 97,
+     "municipality": "Newark"
+    },
+    {
+     "id": "HP-1NJ7",
+     "name": "Skytop Farms Heliport",
+     "lat": 40.94729995727539,
+     "lon": -74.35430145263672,
+     "elevationFt": 850,
+     "municipality": "Towaco"
+    },
+    {
+     "id": "HP-20NJ",
+     "name": "Liberty National Golf Club Heliport",
+     "lat": 40.698194,
+     "lon": -74.072417,
+     "elevationFt": 45,
+     "municipality": "Jersey City"
+    },
+    {
+     "id": "HP-22JY",
+     "name": "Hess State Street Heliport",
+     "lat": 40.54059982299805,
+     "lon": -74.25689697265625,
+     "elevationFt": 10,
+     "municipality": "Perth Amboy"
+    },
+    {
+     "id": "HP-2NJ9",
+     "name": "Bayonne Golf Club Heliport",
+     "lat": 40.66469955444336,
+     "lon": -74.09110260009766,
+     "elevationFt": 9,
+     "municipality": "Bayonne"
+    },
+    {
+     "id": "HP-2NK8",
+     "name": "Landmark Plaza Heliport",
+     "lat": 40.78200149536133,
+     "lon": -73.82569885253906,
+     "elevationFt": 80,
+     "municipality": "Whitestone"
+    },
+    {
+     "id": "HP-39NY",
+     "name": "Print Pad Heliport",
+     "lat": 40.65330123901367,
+     "lon": -73.57360076904297,
+     "elevationFt": 63,
+     "municipality": "Freeport"
+    },
+    {
+     "id": "HP-3NY2",
+     "name": "Astoria Heliport",
+     "lat": 40.78620147705078,
+     "lon": -73.91210174560547,
+     "elevationFt": 15,
+     "municipality": "Astoria"
+    },
+    {
+     "id": "HP-43NJ",
+     "name": "Parlin East Heliport",
+     "lat": 40.45289993286133,
+     "lon": -74.31289672851562,
+     "elevationFt": 161,
+     "municipality": "Parlin"
+    },
+    {
+     "id": "HP-47NJ",
+     "name": "Metropolitan Electric Heliport",
+     "lat": 40.887298583984375,
+     "lon": -74.16380310058594,
+     "elevationFt": 220,
+     "municipality": "Clifton"
+    },
+    {
+     "id": "HP-4NK9",
+     "name": "Corporate Park of Staten Island Heliport",
+     "lat": 40.6171989440918,
+     "lon": -74.17579650878906,
+     "elevationFt": 5,
+     "municipality": "Staten Island"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-08NJ",
+     "name": "St Barnabas Medical Center",
+     "kind": "hospital",
+     "lat": 40.76259994506836,
+     "lon": -74.30400085449219,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-0NK4",
+     "name": "Nassau University Medical Center",
+     "kind": "hospital",
+     "lat": 40.726482,
+     "lon": -73.552773,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-15NY",
+     "name": "Peninsula Hospital Center",
+     "kind": "hospital",
+     "lat": 40.591800689697266,
+     "lon": -73.78009796142578,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-41NJ",
+     "name": "Meadowlands Hospital Medical Center",
+     "kind": "hospital",
+     "lat": 40.79180145263672,
+     "lon": -74.07240295410156,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-6NK3",
+     "name": "North Shore University Hospital Nr 2",
+     "kind": "hospital",
+     "lat": 40.76940155029297,
+     "lon": -73.7052993774414,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-6NY5",
+     "name": "Mary Immaculate Hospital",
+     "kind": "hospital",
+     "lat": 40.70539855957031,
+     "lon": -73.80460357666016,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-7NY3",
+     "name": "North Shore University Hospital",
+     "kind": "hospital",
+     "lat": 40.77790069580078,
+     "lon": -73.7051010131836,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JY29",
+     "name": "Pascack Valley Medical Center",
+     "kind": "hospital",
+     "lat": 40.984345,
+     "lon": -74.015622,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-NJ22",
+     "name": "Hackensack Medical Center",
+     "kind": "hospital",
+     "lat": 40.883673,
+     "lon": -74.056542,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-NJ87",
+     "name": "University Hospital Rooftop",
+     "kind": "hospital",
+     "lat": 40.7408471,
+     "lon": -74.1908417,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-NK37",
+     "name": "Winthrop University Hospital",
+     "kind": "hospital",
+     "lat": 40.741798400878906,
+     "lon": -73.64399719238281,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-NY52",
+     "name": "Staten Island University Hospital",
+     "kind": "hospital",
+     "lat": 40.584206,
+     "lon": -74.08326,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-US-0169",
+     "name": "St. Joseph's Hospital",
+     "kind": "hospital",
+     "lat": 40.903483,
+     "lon": -74.165493,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "london": {
+   "heliports": [
+    {
+     "id": "HP-EGLT",
+     "name": "Ascot Racecourse Heliport",
+     "lat": 51.421599,
+     "lon": -0.6598,
+     "elevationFt": 220,
+     "municipality": "Ascot Heath, Berkshire"
+    },
+    {
+     "id": "HP-GB-0342",
+     "name": "Vanguard Heliport",
+     "lat": 51.490626,
+     "lon": -0.025373,
+     "elevationFt": 0,
+     "municipality": "London"
+    },
+    {
+     "id": "HP-GB-1339",
+     "name": "Uxbridge Business Park Heliport",
+     "lat": 51.554853,
+     "lon": -0.483221,
+     "elevationFt": 112,
+     "municipality": "Uxbridge, Greater London"
+    },
+    {
+     "id": "HP-GB-1341",
+     "name": "Bishopsgate House Heliport",
+     "lat": 51.4365,
+     "lon": -0.59276,
+     "elevationFt": 259,
+     "municipality": "Egham, Surrey"
+    },
+    {
+     "id": "HP-GB-1343",
+     "name": "Windsor/Ascot Heliport",
+     "lat": 51.540965,
+     "lon": -0.673344,
+     "elevationFt": 198,
+     "municipality": "Burnham, Buckinghamshire"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-GB-0343",
+     "name": "The Royal London Hospital",
+     "kind": "hospital",
+     "lat": 51.517868,
+     "lon": -0.058343,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-GB-0605",
+     "name": "Tunbridge Wells Hospital",
+     "kind": "hospital",
+     "lat": 51.149602,
+     "lon": 0.307671,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-GB-1092",
+     "name": "King's College Hospital",
+     "kind": "hospital",
+     "lat": 51.467831,
+     "lon": -0.091993,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-GB-1340",
+     "name": "Royal Surrey County Hospital",
+     "kind": "hospital",
+     "lat": 51.241514,
+     "lon": -0.606186,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-GB-1342",
+     "name": "Harefield Hospital",
+     "kind": "hospital",
+     "lat": 51.60734,
+     "lon": -0.48456,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "paris": {
+   "heliports": [
+    {
+     "id": "HP-FR-0087",
+     "name": "Flins Heliport",
+     "lat": 48.97903,
+     "lon": 1.84782,
+     "elevationFt": 82,
+     "municipality": "Flins-sur-Seine, Yvelines"
+    },
+    {
+     "id": "HP-FR-0090",
+     "name": "Les Sangliers Heliport",
+     "lat": 48.78354,
+     "lon": 2.071123,
+     "elevationFt": 518,
+     "municipality": "Guyancourt, Yvelines"
+    },
+    {
+     "id": "HP-FR-0091",
+     "name": "Saint-Ouen-l'Aumône Heliport",
+     "lat": 49.057787,
+     "lon": 2.14487,
+     "elevationFt": 135,
+     "municipality": "Saint-Ouen-l'Aumône, Val-d'Oise"
+    },
+    {
+     "id": "HP-FR-0092",
+     "name": "Toussus-le-Noble Heliport",
+     "lat": 48.74954,
+     "lon": 2.103994,
+     "elevationFt": 538,
+     "municipality": "Toussus-le-Noble, Yvelines"
+    },
+    {
+     "id": "HP-FR-1194",
+     "name": "Orry DZ",
+     "lat": 49.129267,
+     "lon": 2.522103,
+     "elevationFt": 0,
+     "municipality": "Orry-la-Ville"
+    },
+    {
+     "id": "HP-FR-1321",
+     "name": "Château de Champlâtreux",
+     "lat": 49.08615,
+     "lon": 2.408645,
+     "elevationFt": 0,
+     "municipality": "Épinay-Champlâtreux"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-FR-0080",
+     "name": "Poissy Hospital",
+     "kind": "hospital",
+     "lat": 48.917589,
+     "lon": 2.022976,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0082",
+     "name": "Henri Mondor University Hospital",
+     "kind": "hospital",
+     "lat": 48.798751,
+     "lon": 2.453492,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0083",
+     "name": "Robert Ballanger Intercommunal Hospital",
+     "kind": "hospital",
+     "lat": 48.95461,
+     "lon": 2.521094,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0084",
+     "name": "La Pitié Salpétrière Hospital",
+     "kind": "hospital",
+     "lat": 48.837142,
+     "lon": 2.361358,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0085",
+     "name": "Lariboisière Hospital",
+     "kind": "hospital",
+     "lat": 48.88262,
+     "lon": 2.354472,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0086",
+     "name": "René Dubos Hospital",
+     "kind": "hospital",
+     "lat": 49.066825,
+     "lon": 2.096429,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0088",
+     "name": "Percy Army Training Hospital",
+     "kind": "hospital",
+     "lat": 48.814283,
+     "lon": 2.253921,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0089",
+     "name": "Raymond Poincaré Hospital",
+     "kind": "hospital",
+     "lat": 48.83933,
+     "lon": 2.170367,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0317",
+     "name": "South Île-de-France Hospital",
+     "kind": "hospital",
+     "lat": 48.620279,
+     "lon": 2.457238,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0318",
+     "name": "Bicêtre Hospital",
+     "kind": "hospital",
+     "lat": 48.809506,
+     "lon": 2.35622,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-0965",
+     "name": "Gonesse Hospital",
+     "kind": "hospital",
+     "lat": 48.99208,
+     "lon": 2.45152,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-1095",
+     "name": "Grand Hôpital de l'Est Francilien - Marne-la-Vallée Central Hospital",
+     "kind": "hospital",
+     "lat": 48.848641,
+     "lon": 2.769879,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-1138",
+     "name": "Le Plessis-Robinson Marie Lannelongue Hospital",
+     "kind": "hospital",
+     "lat": 48.784722,
+     "lon": 2.274167,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-FR-1149",
+     "name": "Versailles Central André Mignot Hospital",
+     "kind": "hospital",
+     "lat": 48.830872,
+     "lon": 2.127759,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "dubai": {
+   "heliports": [
+    {
+     "id": "HP-AE-0010",
+     "name": "Schumacher Heliport",
+     "lat": 25.221807,
+     "lon": 55.138836,
+     "elevationFt": 3,
+     "municipality": "Dubai"
+    },
+    {
+     "id": "HP-AE-0037",
+     "name": "Rixos Palm Jumeirah Heliport",
+     "lat": 25.11907,
+     "lon": 55.15236,
+     "elevationFt": 0,
+     "municipality": "Palm Jumeirah"
+    },
+    {
+     "id": "HP-AE-0039",
+     "name": "Ajman Heliport",
+     "lat": 25.400838,
+     "lon": 55.440029,
+     "elevationFt": 0,
+     "municipality": "Ajman"
+    },
+    {
+     "id": "HP-AE-0051",
+     "name": "Sharjah Heliport",
+     "lat": 25.343769,
+     "lon": 55.374724,
+     "elevationFt": 0,
+     "municipality": "Sharjah"
+    },
+    {
+     "id": "HP-AE-0093",
+     "name": "Dr. Sultan Al Qasimi Centre Heliport",
+     "lat": 25.281026,
+     "lon": 55.468881,
+     "elevationFt": 56,
+     "municipality": "University City"
+    },
+    {
+     "id": "HP-AE-0095",
+     "name": "Dubai Safari Park Heliport",
+     "lat": 25.17426,
+     "lon": 55.45979,
+     "elevationFt": 144,
+     "municipality": "Wadi Al Amardi"
+    },
+    {
+     "id": "HP-AE-0108",
+     "name": "Sheikh Hamdan Private Island Heliport",
+     "lat": 25.19858,
+     "lon": 55.22908,
+     "elevationFt": 0,
+     "municipality": "Jumeirah"
+    },
+    {
+     "id": "HP-AE-0122",
+     "name": "SEHA Sharjah Heliport",
+     "lat": 25.31817,
+     "lon": 55.59855,
+     "elevationFt": 151,
+     "municipality": "Al Rahmaniya"
+    },
+    {
+     "id": "HP-AE-0278",
+     "name": "Dubai Electricity and Water Authority Jebel Ali Power Station Heliport",
+     "lat": 25.06907,
+     "lon": 55.12303,
+     "elevationFt": 13,
+     "municipality": "Jebel Ali"
+    },
+    {
+     "id": "HP-AE-0279",
+     "name": "Dubai Ruler's Divan Heliport",
+     "lat": 25.264837,
+     "lon": 55.298631,
+     "elevationFt": 0,
+     "municipality": "Dubai"
+    },
+    {
+     "id": "HP-AE-0284",
+     "name": "Dubai Men's College Heliport",
+     "lat": 25.108839,
+     "lon": 55.388734,
+     "elevationFt": 94,
+     "municipality": "Academic City, Dubai"
+    },
+    {
+     "id": "HP-AE-0002",
+     "name": "Burj al Arab Resort Helipad",
+     "lat": 25.141327,
+     "lon": 55.185496,
+     "elevationFt": 689,
+     "municipality": "Dubai"
+    },
+    {
+     "id": "HP-AE-0014",
+     "name": "Ghantoot Racing & Polo Club Helipad",
+     "lat": 24.86824,
+     "lon": 54.905556,
+     "elevationFt": 0,
+     "municipality": ""
+    },
+    {
+     "id": "HP-AE-0019",
+     "name": "Dubai Festival City Helipad",
+     "lat": 25.220765,
+     "lon": 55.349227,
+     "elevationFt": 0,
+     "municipality": "Dubai"
+    },
+    {
+     "id": "HP-AE-0043",
+     "name": "Sharjah Government Helipad",
+     "lat": 25.35626,
+     "lon": 55.425642,
+     "elevationFt": 0,
+     "municipality": "Sharjah"
+    },
+    {
+     "id": "HP-AE-0052",
+     "name": "Al Saud Building Helipad",
+     "lat": 25.363744,
+     "lon": 55.391514,
+     "elevationFt": 0,
+     "municipality": "Sharjah"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-AE-0124",
+     "name": "Al Qassimi Hospital",
+     "kind": "hospital",
+     "lat": 25.34018,
+     "lon": 55.43171,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "singapore": {
+   "heliports": [
+    {
+     "id": "HP-MY-0005",
+     "name": "KD Sultan Ismail Heliport",
+     "lat": 1.372145,
+     "lon": 104.093959,
+     "elevationFt": 0,
+     "municipality": "Tanjung Pengelih"
+    },
+    {
+     "id": "HP-MY-0033",
+     "name": "Johor Polo Club Helipad",
+     "lat": 1.479169,
+     "lon": 103.78247,
+     "elevationFt": 0,
+     "municipality": "Johor Bahru"
+    }
+   ],
+   "hazards": []
+  },
+  "tokyo": {
+   "heliports": [
+    {
+     "id": "HP-JP-0002",
+     "name": "Urayasu Heliport",
+     "lat": 35.623658,
+     "lon": 139.894506,
+     "elevationFt": 16,
+     "municipality": "Urayasu"
+    },
+    {
+     "id": "HP-JP-0004",
+     "name": "Yokohama Heliport",
+     "lat": 35.3422222222,
+     "lon": 139.656388889,
+     "elevationFt": 4,
+     "municipality": "Yokohama"
+    },
+    {
+     "id": "HP-JP-0185",
+     "name": "Ark Hills Heliport",
+     "lat": 35.66713,
+     "lon": 139.74001,
+     "elevationFt": 0,
+     "municipality": "Minato, Tokyo"
+    },
+    {
+     "id": "HP-JP-0278",
+     "name": "Shibaura Heliport",
+     "lat": 35.637074,
+     "lon": 139.751909,
+     "elevationFt": 0,
+     "municipality": "Minato, Tokyo"
+    },
+    {
+     "id": "HP-JP-0360",
+     "name": "Iwabuchi Watergate Emergency Heliport",
+     "lat": 35.785857,
+     "lon": 139.734651,
+     "elevationFt": 0,
+     "municipality": "Kita, Tokyo"
+    },
+    {
+     "id": "HP-JP-0364",
+     "name": "Toride Heliport",
+     "lat": 35.886903,
+     "lon": 140.068742,
+     "elevationFt": 0,
+     "municipality": "Toride"
+    },
+    {
+     "id": "HP-JP-0393",
+     "name": "Akigase Heliport",
+     "lat": 35.83991,
+     "lon": 139.61389,
+     "elevationFt": 0,
+     "municipality": "Saitama"
+    },
+    {
+     "id": "HP-JP-0404",
+     "name": "Proud Tower Musashiurawa Garden Heliport",
+     "lat": 35.842131,
+     "lon": 139.646566,
+     "elevationFt": 0,
+     "municipality": "Saitama"
+    },
+    {
+     "id": "HP-JP-0433",
+     "name": "Shinagawa Central Heliport",
+     "lat": 35.60919,
+     "lon": 139.7271,
+     "elevationFt": 0,
+     "municipality": "Shinagawa, Tokyo"
+    },
+    {
+     "id": "HP-JP-0524",
+     "name": "Grassland Square Emergency Heliport",
+     "lat": 35.63334,
+     "lon": 139.79557,
+     "elevationFt": 0,
+     "municipality": "Koto, Tokyo"
+    },
+    {
+     "id": "HP-JP-0530",
+     "name": "Yokohama Bay Sheraton Heliport",
+     "lat": 35.466704,
+     "lon": 139.620379,
+     "elevationFt": 0,
+     "municipality": "Yokohama"
+    },
+    {
+     "id": "HP-JP-0534",
+     "name": "Chiba Prefectural Government Office Heliport",
+     "lat": 35.604979,
+     "lon": 140.123282,
+     "elevationFt": 0,
+     "municipality": "Chiba"
+    },
+    {
+     "id": "HP-JP-0548",
+     "name": "Shin-Yokohama Square Heliport",
+     "lat": 35.507789,
+     "lon": 139.615288,
+     "elevationFt": 0,
+     "municipality": "Yokohama"
+    },
+    {
+     "id": "HP-JP-0642",
+     "name": "King Fields Golf Club Heliport",
+     "lat": 35.44068,
+     "lon": 140.17296,
+     "elevationFt": 0,
+     "municipality": "Ichihara"
+    },
+    {
+     "id": "HP-JP-0725",
+     "name": "Tabata Asuka Tower Heliport",
+     "lat": 35.737957,
+     "lon": 139.759355,
+     "elevationFt": 0,
+     "municipality": "Kita, Tokyo"
+    },
+    {
+     "id": "HP-JP-1160",
+     "name": "Umihotaru Heliport",
+     "lat": 35.46538,
+     "lon": 139.87358,
+     "elevationFt": 0,
+     "municipality": "Kisarazu"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-JP-0118",
+     "name": "Tokyo Rinkai Hospital",
+     "kind": "hospital",
+     "lat": 35.652502,
+     "lon": 139.853286,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0174",
+     "name": "Health Plaza Toshima",
+     "kind": "hospital",
+     "lat": 35.7347,
+     "lon": 139.7153,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0181",
+     "name": "Tokyo Medical and Dental University",
+     "kind": "hospital",
+     "lat": 35.70164,
+     "lon": 139.76424,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0183",
+     "name": "Juntendo University Hospital",
+     "kind": "hospital",
+     "lat": 35.70246,
+     "lon": 139.76244,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0519",
+     "name": "Kawasaki Saiwai Hospital",
+     "kind": "hospital",
+     "lat": 35.528468,
+     "lon": 139.692283,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0551",
+     "name": "Japan Red Cross Musashino Hospital",
+     "kind": "hospital",
+     "lat": 35.696402,
+     "lon": 139.548376,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0576",
+     "name": "JFCR Cancer Institute Hospital",
+     "kind": "hospital",
+     "lat": 35.634322,
+     "lon": 139.794958,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0641",
+     "name": "Nippon Medical School Chiba Hokuso Hospital",
+     "kind": "hospital",
+     "lat": 35.77986,
+     "lon": 140.19703,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0644",
+     "name": "Kimitsu Central Hospital",
+     "kind": "hospital",
+     "lat": 35.35995,
+     "lon": 139.92288,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0645",
+     "name": "Chiba West General Hospital",
+     "kind": "hospital",
+     "lat": 35.803522,
+     "lon": 139.944717,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0713",
+     "name": "Japan Red Cross Saitama Hospital",
+     "kind": "hospital",
+     "lat": 35.891797,
+     "lon": 139.631424,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0724",
+     "name": "Tokyo North Medical Center",
+     "kind": "hospital",
+     "lat": 35.783921,
+     "lon": 139.711161,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0727",
+     "name": "Soka City Hospital",
+     "kind": "hospital",
+     "lat": 35.835437,
+     "lon": 139.796138,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0815",
+     "name": "Showa University Fujigaoka Hospital",
+     "kind": "hospital",
+     "lat": 35.54492,
+     "lon": 139.52926,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0939",
+     "name": "Keiyu Hospital",
+     "kind": "hospital",
+     "lat": 35.459451,
+     "lon": 139.633516,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0958",
+     "name": "Yokohama City University Hospital",
+     "kind": "hospital",
+     "lat": 35.43366,
+     "lon": 139.62515,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0985",
+     "name": "Tokai University Hachioji Hospital",
+     "kind": "hospital",
+     "lat": 35.67374,
+     "lon": 139.35704,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-0991",
+     "name": "Tokyo University Hospital",
+     "kind": "hospital",
+     "lat": 35.711025,
+     "lon": 139.76635,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1105",
+     "name": "Chiba University Hospital",
+     "kind": "hospital",
+     "lat": 35.605188,
+     "lon": 140.136688,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1122",
+     "name": "Teikyo University Chiba Medical Center",
+     "kind": "hospital",
+     "lat": 35.46582,
+     "lon": 140.06308,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1195",
+     "name": "Japan Red Cross Minato Hospital",
+     "kind": "hospital",
+     "lat": 35.436319,
+     "lon": 139.663737,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1392",
+     "name": "Showa University Koto Toyosu Hospital",
+     "kind": "hospital",
+     "lat": 35.65065,
+     "lon": 139.79621,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1583",
+     "name": "Saitama Sekishinkai Hospital",
+     "kind": "hospital",
+     "lat": 35.863611,
+     "lon": 139.410307,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1612",
+     "name": "NTT Medical Center Tokyo",
+     "kind": "hospital",
+     "lat": 35.63154,
+     "lon": 139.72558,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1636",
+     "name": "Shonai Kamakura General Hospital",
+     "kind": "hospital",
+     "lat": 35.34539,
+     "lon": 139.51521,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1794",
+     "name": "Toshima Hospital",
+     "kind": "hospital",
+     "lat": 35.75272,
+     "lon": 139.70111,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1795",
+     "name": "Teikyo University Hospital",
+     "kind": "hospital",
+     "lat": 35.75889,
+     "lon": 139.71414,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1867",
+     "name": "National Cancer Center Chuo Hospital",
+     "kind": "hospital",
+     "lat": 35.66547,
+     "lon": 139.76811,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1888",
+     "name": "Health Insurance Claims Review & Reimbursement Services Kanagawa Branch",
+     "kind": "hospital",
+     "lat": 35.44342,
+     "lon": 139.65034,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1897",
+     "name": "Japan Red Cross Shibuya Medical Center",
+     "kind": "hospital",
+     "lat": 35.65433,
+     "lon": 139.71815,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1901",
+     "name": "Shonan Fujisawa Tokushukai Hospital",
+     "kind": "hospital",
+     "lat": 35.34116,
+     "lon": 139.44512,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1954",
+     "name": "Tokyo Metropolitan Geriatric Hospital",
+     "kind": "hospital",
+     "lat": 35.75066,
+     "lon": 139.70198,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1997",
+     "name": "Health Plaza Hygeia East",
+     "kind": "hospital",
+     "lat": 35.69691,
+     "lon": 139.70154,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-1998",
+     "name": "Health Plaza Hygeia West",
+     "kind": "hospital",
+     "lat": 35.69642,
+     "lon": 139.7011,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-2060",
+     "name": "Tokyo Metropolitan Tama Medical Center",
+     "kind": "hospital",
+     "lat": 35.69193,
+     "lon": 139.46205,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-2220",
+     "name": "Self Defense Forces Central Hospital",
+     "kind": "hospital",
+     "lat": 35.64514,
+     "lon": 139.68467,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-2266",
+     "name": "Tokyo Metropolitan Bokuto Hospital",
+     "kind": "hospital",
+     "lat": 35.6946,
+     "lon": 139.8192,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-2268",
+     "name": "Tokyo Metropolitan Hiroo Hospital",
+     "kind": "hospital",
+     "lat": 35.64658,
+     "lon": 139.72202,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-2270",
+     "name": "Tokyo Metropolitan Police Hospital",
+     "kind": "hospital",
+     "lat": 35.70908,
+     "lon": 139.65911,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-JP-2500",
+     "name": "Shin-Yurigaoka General Hospital",
+     "kind": "hospital",
+     "lat": 35.6044,
+     "lon": 139.49824,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "mumbai": {
+   "heliports": [
+    {
+     "id": "HP-IN-0224",
+     "name": "Reliance Corporate Park Heliport",
+     "lat": 19.130282,
+     "lon": 73.011801,
+     "elevationFt": 0,
+     "municipality": "Navi Mumbai"
+    },
+    {
+     "id": "HP-IN-0022",
+     "name": "Kunjali Helipad",
+     "lat": 18.895273369,
+     "lon": 72.8084939718,
+     "elevationFt": 0,
+     "municipality": "Mimbai"
+    },
+    {
+     "id": "HP-IN-0046",
+     "name": "Butcher Island Helipad",
+     "lat": 18.9623,
+     "lon": 72.9030833333,
+     "elevationFt": 0,
+     "municipality": "Mumbai"
+    },
+    {
+     "id": "HP-IN-0047",
+     "name": "Mahalaxmi Race Course Helipad",
+     "lat": 18.9820333333,
+     "lon": 72.8215666667,
+     "elevationFt": 0,
+     "municipality": "Mumbai"
+    },
+    {
+     "id": "HP-IN-0048",
+     "name": "Rajbhavan Helipad",
+     "lat": 18.94265,
+     "lon": 72.794017,
+     "elevationFt": 0,
+     "municipality": "Mumbai"
+    }
+   ],
+   "hazards": []
+  },
+  "shenzhen": {
+   "heliports": [
+    {
+     "id": "HP-CN-0292",
+     "name": "Shenzhen Longgang Heliport",
+     "lat": 22.69202,
+     "lon": 114.23685,
+     "elevationFt": 194,
+     "municipality": "Shenzhen"
+    },
+    {
+     "id": "HP-HK-0013",
+     "name": "Deep Bay Link Heliport",
+     "lat": 22.449334,
+     "lon": 113.976299,
+     "elevationFt": 161,
+     "municipality": "Yuen Long"
+    },
+    {
+     "id": "HP-HK-0015",
+     "name": "Black Point Radar Station Heliport",
+     "lat": 22.406562,
+     "lon": 113.906441,
+     "elevationFt": 404,
+     "municipality": "Tuen Mun"
+    },
+    {
+     "id": "HP-HK-0024",
+     "name": "Tai Tan Heliport",
+     "lat": 22.44106,
+     "lon": 114.32785,
+     "elevationFt": 374,
+     "municipality": "Tai Po"
+    },
+    {
+     "id": "HP-HK-0044",
+     "name": "Luk Keng Heliport",
+     "lat": 22.511414,
+     "lon": 114.211731,
+     "elevationFt": 479,
+     "municipality": "North District"
+    },
+    {
+     "id": "HP-HK-0052",
+     "name": "Strafford House Heliport",
+     "lat": 22.43938,
+     "lon": 114.18048,
+     "elevationFt": 0,
+     "municipality": "Tai Po"
+    },
+    {
+     "id": "HP-HK-0072",
+     "name": "Wong Mau Kok Heliport",
+     "lat": 22.46581,
+     "lon": 114.33769,
+     "elevationFt": 98,
+     "municipality": "Tai Po"
+    },
+    {
+     "id": "HP-HK-0082",
+     "name": "Tsim Bei Tsui Heliport",
+     "lat": 22.48616,
+     "lon": 114.0115,
+     "elevationFt": 3,
+     "municipality": "Yuen Long"
+    },
+    {
+     "id": "HP-HK-0100",
+     "name": "Cheung Lek Mei Heliport",
+     "lat": 22.41249,
+     "lon": 114.1865,
+     "elevationFt": 1066,
+     "municipality": "Tai Po"
+    },
+    {
+     "id": "HP-HK-0101",
+     "name": "Crest Hill Observation Post Heliport",
+     "lat": 22.522875,
+     "lon": 114.107162,
+     "elevationFt": 568,
+     "municipality": "North District"
+    },
+    {
+     "id": "HP-HK-0102",
+     "name": "Wo Hop Shek Cemetery Heliport",
+     "lat": 22.47148,
+     "lon": 114.13605,
+     "elevationFt": 1102,
+     "municipality": "Fanling"
+    },
+    {
+     "id": "HP-HK-0103",
+     "name": "Shek Kong Village School Emergency Heliport",
+     "lat": 22.427782,
+     "lon": 114.108357,
+     "elevationFt": 0,
+     "municipality": "Tai Lam"
+    },
+    {
+     "id": "HP-HK-0106",
+     "name": "Pak Hok Chau Heliport",
+     "lat": 22.49612,
+     "lon": 114.04836,
+     "elevationFt": 3,
+     "municipality": "Yuen Long"
+    },
+    {
+     "id": "HP-HK-0107",
+     "name": "Lok Ma Chau Heliport",
+     "lat": 22.511474,
+     "lon": 114.073745,
+     "elevationFt": 10,
+     "municipality": "Yuen Long"
+    },
+    {
+     "id": "HP-HK-0108",
+     "name": "San Wai/Tai Ling Ranges Emergency Heliport",
+     "lat": 22.51053,
+     "lon": 114.14183,
+     "elevationFt": 125,
+     "municipality": "North District"
+    },
+    {
+     "id": "HP-HK-0138",
+     "name": "Chek Keng Hau Emergency Heliport",
+     "lat": 22.42465,
+     "lon": 114.35462,
+     "elevationFt": 13,
+     "municipality": "Sai Kung"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-CN-0115",
+     "name": "Peking University Shenzhen Hospital",
+     "kind": "hospital",
+     "lat": 22.55887,
+     "lon": 114.045064,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CN-0175",
+     "name": "Second People's Hospital of Shenzhen",
+     "kind": "hospital",
+     "lat": 22.56011,
+     "lon": 114.08093,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CN-0176",
+     "name": "Shenzhen Shuxue Medical Science Institute",
+     "kind": "hospital",
+     "lat": 22.56047,
+     "lon": 114.08172,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-CN-0355",
+     "name": "Shenzhen Sun Yat-sen Cardiovascular Hospital",
+     "kind": "hospital",
+     "lat": 22.559549,
+     "lon": 113.942838,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-HK-0017",
+     "name": "Tuen Mun Hospital",
+     "kind": "hospital",
+     "lat": 22.407091,
+     "lon": 113.975226,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "sao-paulo": {
+   "heliports": [
+    {
+     "id": "HP-BR-0017",
+     "name": "Guarulhos - Sao Paulo Airport Marriott Heliport",
+     "lat": -23.4557270361,
+     "lon": -46.4917990565,
+     "elevationFt": 0,
+     "municipality": ""
+    },
+    {
+     "id": "HP-BR-0174",
+     "name": "Ama Heliport",
+     "lat": -23.433334,
+     "lon": -46.308611,
+     "elevationFt": 2687,
+     "municipality": "Arujá"
+    },
+    {
+     "id": "HP-BR-0325",
+     "name": "Eco Fly Heliport",
+     "lat": -23.532365,
+     "lon": -46.386267,
+     "elevationFt": 2612,
+     "municipality": "Ferraz de Vasconcelos"
+    },
+    {
+     "id": "HP-BR-0383",
+     "name": "HTO - Horto da Paz Heliport",
+     "lat": -23.72839,
+     "lon": -46.885944,
+     "elevationFt": 2822,
+     "municipality": "Itapecerica da Serra"
+    },
+    {
+     "id": "HP-BR-0390",
+     "name": "Condomínio Edifício Paulista Plaza Heliport",
+     "lat": -23.57361,
+     "lon": -46.641769,
+     "elevationFt": 2913,
+     "municipality": "São Paulo"
+    },
+    {
+     "id": "HP-BR-0505",
+     "name": "Pavão Heliport",
+     "lat": -23.432797,
+     "lon": -46.41059,
+     "elevationFt": 2579,
+     "municipality": "Guarulhos"
+    },
+    {
+     "id": "HP-BR-0541",
+     "name": "Helicentro ALLTA Heliport",
+     "lat": -23.502798,
+     "lon": -46.919339,
+     "elevationFt": 3133,
+     "municipality": "Barueri"
+    },
+    {
+     "id": "HP-BR-0713",
+     "name": "São Fernando Golf Club Heliport",
+     "lat": -23.5723,
+     "lon": -46.8782,
+     "elevationFt": 2451,
+     "municipality": "Cotia"
+    },
+    {
+     "id": "HP-BR-1167",
+     "name": "Jordanésia Heliport",
+     "lat": -23.354785,
+     "lon": -46.854726,
+     "elevationFt": 2484,
+     "municipality": "Cajamar"
+    },
+    {
+     "id": "HP-BR-1331",
+     "name": "Thabor Heliport",
+     "lat": -23.410858,
+     "lon": -46.670056,
+     "elevationFt": 3182,
+     "municipality": "Caieiras"
+    },
+    {
+     "id": "HP-BR-1411",
+     "name": "Garça Branca Heliport",
+     "lat": -23.640093,
+     "lon": -46.835046,
+     "elevationFt": 2516,
+     "municipality": "Embu"
+    },
+    {
+     "id": "HP-BR-1710",
+     "name": "Kartódromo Ayrton Senna Heliport",
+     "lat": -23.703019,
+     "lon": -46.692576,
+     "elevationFt": 2546,
+     "municipality": "São Paulo"
+    },
+    {
+     "id": "HP-BR-1752",
+     "name": "Arujá Heliport",
+     "lat": -23.394243,
+     "lon": -46.354477,
+     "elevationFt": 2615,
+     "municipality": "Arujá"
+    },
+    {
+     "id": "HP-BR-2239",
+     "name": "Centro Empresarial do Aço Heliport",
+     "lat": -23.634496,
+     "lon": -46.640063,
+     "elevationFt": 2815,
+     "municipality": "São Paulo"
+    },
+    {
+     "id": "HP-BR-2245",
+     "name": "Deputado Adib Chammas Heliport",
+     "lat": -23.642814,
+     "lon": -46.53343,
+     "elevationFt": 2554,
+     "municipality": "Santo André"
+    },
+    {
+     "id": "HP-BR-2253",
+     "name": "Birmann 09 Heliport",
+     "lat": -23.653982,
+     "lon": -46.716374,
+     "elevationFt": 2566,
+     "municipality": "São Paulo"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-BR-0497",
+     "name": "Hospital Estadual Mário Covas",
+     "kind": "hospital",
+     "lat": -23.670723,
+     "lon": -46.532967,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-0498",
+     "name": "[Duplicate] Hospital Estadual Mário Covas",
+     "kind": "hospital",
+     "lat": -23.670723,
+     "lon": -46.532967,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-1271",
+     "name": "Hospital de Clínicas Municipal",
+     "kind": "hospital",
+     "lat": -23.733094,
+     "lon": -46.578062,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-1283",
+     "name": "Hospital Sírio Libanês II",
+     "kind": "hospital",
+     "lat": -23.557222,
+     "lon": -46.653056,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-1711",
+     "name": "Autódromo José Carlos Pace Hospital",
+     "kind": "hospital",
+     "lat": -23.700446,
+     "lon": -46.695861,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-2289",
+     "name": "Hospital Montreal",
+     "kind": "hospital",
+     "lat": -23.5366,
+     "lon": -46.7768,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-2662",
+     "name": "Higienópolis Medical Center",
+     "kind": "hospital",
+     "lat": -23.550041,
+     "lon": -46.658642,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-3010",
+     "name": "Alvorada Moema Hospital",
+     "kind": "hospital",
+     "lat": -23.601342,
+     "lon": -46.661366,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-3207",
+     "name": "Dr. Osíris Florindo Coelho Hospital",
+     "kind": "hospital",
+     "lat": -23.538157,
+     "lon": -46.358583,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-BR-3208",
+     "name": "Barueri General Hospital",
+     "kind": "hospital",
+     "lat": -23.496725,
+     "lon": -46.872371,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDAP",
+     "name": "Hospital Paulistano",
+     "kind": "hospital",
+     "lat": -23.56528,
+     "lon": -46.642225,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDAT",
+     "name": "Hospital e Maternidade Vitória",
+     "kind": "hospital",
+     "lat": -23.56323,
+     "lon": -46.561786,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDBM",
+     "name": "Hospital Beneficência Portuguesa",
+     "kind": "hospital",
+     "lat": -23.567798,
+     "lon": -46.641469,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDDG",
+     "name": "Hospital Samaritano",
+     "kind": "hospital",
+     "lat": -23.538711,
+     "lon": -46.662451,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDHI",
+     "name": "Hospital Gastroclínica",
+     "kind": "hospital",
+     "lat": -23.59524,
+     "lon": -46.65245,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDHJ",
+     "name": "Hospital da Polícia Militar",
+     "kind": "hospital",
+     "lat": -23.470232,
+     "lon": -46.619453,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDHV",
+     "name": "Hospital Albert Einstein",
+     "kind": "hospital",
+     "lat": -23.600441,
+     "lon": -46.715164,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDHW",
+     "name": "Hospital Bandeirantes",
+     "kind": "hospital",
+     "lat": -23.557583,
+     "lon": -46.634788,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDJU",
+     "name": "Hospital São Luiz",
+     "kind": "hospital",
+     "lat": -23.590686,
+     "lon": -46.673089,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDKY",
+     "name": "Hospital das Clínicas",
+     "kind": "hospital",
+     "lat": -23.558219,
+     "lon": -46.668929,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDN3",
+     "name": "Hospital Militar da Área de São Paulo",
+     "kind": "hospital",
+     "lat": -23.570409,
+     "lon": -46.61425,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDOC",
+     "name": "Hospital do Coração",
+     "kind": "hospital",
+     "lat": -23.573127,
+     "lon": -46.643565,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SDYO",
+     "name": "Hospital Santa Marcelina",
+     "kind": "hospital",
+     "lat": -23.554166793823242,
+     "lon": -46.461387634277344,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SIH7",
+     "name": "Rota dos Bandeirantes Regional Hospital",
+     "kind": "hospital",
+     "lat": -23.539349,
+     "lon": -46.874047,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SIHK",
+     "name": "Hospital Santa Catarina",
+     "kind": "hospital",
+     "lat": -23.569052,
+     "lon": -46.645632,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SIJW",
+     "name": "Hospital e Maternidade Santa Marina",
+     "kind": "hospital",
+     "lat": -23.657411,
+     "lon": -46.653291,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SIOW",
+     "name": "Hospital Alemão Osvaldo Cruz",
+     "kind": "hospital",
+     "lat": -23.569833,
+     "lon": -46.643524,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-SJRQ",
+     "name": "Hospital São Camilo Pompéia",
+     "kind": "hospital",
+     "lat": -23.533889770499997,
+     "lon": -46.688331604,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "sydney": {
+   "heliports": [
+    {
+     "id": "HP-YGLK",
+     "name": "Glenbrook NPWS Heliport",
+     "lat": -33.7876,
+     "lon": 150.6085,
+     "elevationFt": 590,
+     "municipality": "Glenbrook National Parks & Wildlife Service"
+    },
+    {
+     "id": "HP-YRSH",
+     "name": "Rosehill Heliport Airport",
+     "lat": -33.8300966368,
+     "lon": 151.024138927,
+     "elevationFt": 4,
+     "municipality": ""
+    },
+    {
+     "id": "HP-AU-0065",
+     "name": "Long Reef Helipad",
+     "lat": -33.73922,
+     "lon": 151.31033,
+     "elevationFt": 30,
+     "municipality": "Collaroy"
+    },
+    {
+     "id": "HP-AU-0080",
+     "name": "Wanda Beach Helipad",
+     "lat": -34.040487,
+     "lon": 151.1635,
+     "elevationFt": 40,
+     "municipality": "Cronulla"
+    },
+    {
+     "id": "HP-AU-0146",
+     "name": "Aussies - Austral Bricks Helicopter landing Site",
+     "lat": -33.829553,
+     "lon": 150.811172,
+     "elevationFt": 190,
+     "municipality": "Horsley Park"
+    },
+    {
+     "id": "HP-AU-0164",
+     "name": "Bankstown - City Sports Complex HLS",
+     "lat": -33.926981,
+     "lon": 151.023045,
+     "elevationFt": 82,
+     "municipality": "Bankstown"
+    },
+    {
+     "id": "HP-AU-0173",
+     "name": "Camden - Onslow Park HLS",
+     "lat": -34.05324,
+     "lon": 150.691285,
+     "elevationFt": 204,
+     "municipality": "Camden"
+    },
+    {
+     "id": "HP-AU-0529",
+     "name": "Chinaman's Pad Royal National Park HLS",
+     "lat": -34.103368,
+     "lon": 151.057253,
+     "elevationFt": 75,
+     "municipality": "Sydney"
+    },
+    {
+     "id": "HP-AU-0532",
+     "name": "Eastern Creek Raceway HLS",
+     "lat": -33.804126,
+     "lon": 150.867462,
+     "elevationFt": 200,
+     "municipality": "Sydney"
+    },
+    {
+     "id": "HP-YCVB",
+     "name": "St Vincents - Victoria Barracks Helipad",
+     "lat": -33.88525,
+     "lon": 151.22343,
+     "elevationFt": 197,
+     "municipality": "Sydney"
+    },
+    {
+     "id": "HP-YWTB",
+     "name": "Watsons Bay Helipad",
+     "lat": -33.835,
+     "lon": 151.280556,
+     "elevationFt": 140,
+     "municipality": "Watsons Bay"
+    }
+   ],
+   "hazards": [
+    {
+     "id": "oa-AU-0034",
+     "name": "Royal Prince Alfred Hospital",
+     "kind": "hospital",
+     "lat": -33.889332,
+     "lon": 151.183685,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-AU-0035",
+     "name": "Royal North Shore Hospital",
+     "kind": "hospital",
+     "lat": -33.821224,
+     "lon": 151.192023,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-AU-0150",
+     "name": "Baulkham Hills Private Hospital Helicopter Landing Site",
+     "kind": "hospital",
+     "lat": -33.744812,
+     "lon": 150.990617,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-AU-0506",
+     "name": "Macquarie University Hospital HLS",
+     "kind": "hospital",
+     "lat": -33.766167,
+     "lon": 151.116,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YFHO",
+     "name": "Fairfield Hospital",
+     "kind": "hospital",
+     "lat": -33.859012,
+     "lon": 150.905447,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YWNT",
+     "name": "Westmead NETS Base Hospital",
+     "kind": "hospital",
+     "lat": -33.802749,
+     "lon": 150.990223,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YWST",
+     "name": "Westmead Hospital",
+     "kind": "hospital",
+     "lat": -33.804742,
+     "lon": 150.988435,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXAU",
+     "name": "Auburn Medical (Wyatt Park) Helicopter Landing Site",
+     "kind": "hospital",
+     "lat": -33.858333,
+     "lon": 151.040833,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXCC",
+     "name": "Concord Hospital",
+     "kind": "hospital",
+     "lat": -33.83873,
+     "lon": 151.094364,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXCP",
+     "name": "Campbelltown Hospital",
+     "kind": "hospital",
+     "lat": -34.077985,
+     "lon": 150.804026,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXHK",
+     "name": "Hornsby Ku-ring-gai Hospital",
+     "kind": "hospital",
+     "lat": -33.703224,
+     "lon": 151.112727,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXLL",
+     "name": "Liverpool Hospital Helipad Alpha",
+     "kind": "hospital",
+     "lat": -33.9204,
+     "lon": 150.9312,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXMD",
+     "name": "Mount Druitt Hospital",
+     "kind": "hospital",
+     "lat": -33.766232,
+     "lon": 150.830663,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXMV",
+     "name": "Mona Vale Hospital",
+     "kind": "hospital",
+     "lat": -33.68512,
+     "lon": 151.30824,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXNE",
+     "name": "Nepean Hospital",
+     "kind": "hospital",
+     "lat": -33.75855,
+     "lon": 150.7122,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXSA",
+     "name": "Sydney Adventist Hospital",
+     "kind": "hospital",
+     "lat": -33.733386,
+     "lon": 151.100006,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXSG",
+     "name": "St George Hospital",
+     "kind": "hospital",
+     "lat": -33.96807,
+     "lon": 151.13368,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXSN",
+     "name": "Sydney Children's Hospital",
+     "kind": "hospital",
+     "lat": -33.919522,
+     "lon": 151.239317,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXSU",
+     "name": "Sutherland Hospital",
+     "kind": "hospital",
+     "lat": -34.038783,
+     "lon": 151.1156,
+     "source": "OurAirports (public domain)"
+    },
+    {
+     "id": "oa-YXWM",
+     "name": "Westmead - Children's Hospital",
+     "kind": "hospital",
+     "lat": -33.802339,
+     "lon": 150.993664,
+     "source": "OurAirports (public domain)"
+    }
+   ]
+  },
+  "nairobi": {
+   "heliports": [],
+   "hazards": []
+  }
+ }
+}

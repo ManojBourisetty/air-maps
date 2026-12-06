@@ -58,6 +58,12 @@ export interface Track {
   isOwnship?: boolean;
   /** Flying car currently driving on the road (not airborne). */
   onRoad?: boolean;
+  /** Aircraft registration / tail number (withheld for privacy-programme aircraft). */
+  registration?: string;
+  /** ICAO aircraft type designator (e.g. B738, R44). */
+  aircraftType?: string;
+  /** Squawking an emergency code (7500/7600/7700) or reporting an emergency. */
+  emergency?: string;
 }
 
 export type PlaceKind = 'airport' | 'vertiport' | 'waypoint' | 'spaceport';
@@ -81,6 +87,10 @@ export interface Place extends LatLon {
   finalFromDeg?: number;
   /** Spaceports: launch azimuth (deg true). */
   launchAzimuthDeg?: number;
+  /** Real infrastructure that exists today, or a proposed/planned site. */
+  status?: 'existing' | 'proposed';
+  /** Where this record comes from (provenance, gap M13). */
+  source?: string;
 }
 
 export type AirspaceType = 'prohibited' | 'restricted' | 'tfr' | 'controlled' | 'weather' | 'launch';
@@ -110,6 +120,7 @@ export interface Hazard extends LatLon {
   name: string;
   kind: HazardKind;
   radiusNm: number;
+  source?: string;
 }
 
 /** A sky corridor between two places, flyable on any of its altitude layers. */
@@ -136,6 +147,8 @@ export interface Jurisdiction {
   droneMaxLabel: string;
   remoteId: string;
   authorization: string;
+  /** Official system where operators file for authorization. */
+  portal?: { name: string; url: string };
   uam: string;
 }
 
@@ -217,7 +230,7 @@ export type WarningCode =
   | 'weather-nearby'
   | 'intent-conflict'
   | 'airspace-conflict'
-  | 'hazard-overflight';
+  | 'hazard-overflight' | 'terrain';
 
 export interface RouteWarning {
   code: WarningCode;
@@ -230,6 +243,9 @@ export interface ProfilePoint {
 }
 
 export interface Route {
+  /** Highest terrain under the route and the resulting minimum safe altitude (ft MSL), when computed. */
+  terrainMaxFt?: number;
+  minimumSafeAltitudeFt?: number;
   id: string;
   preference: RoutePreference;
   label: string;
@@ -327,7 +343,7 @@ export interface LiveSnapshot {
   alerts: ConflictAlert[];
   conformance: ConformanceAlert[];
   weather: { wind: Wind; cells: Airspace[] };
-  sources: { id: string; label: string; status: 'ok' | 'degraded' | 'offline'; tracks: number }[];
+  sources: { id: string; label: string; status: 'ok' | 'degraded' | 'offline'; tracks: number; detail?: string }[];
   global: GlobalLayer;
   replay?: boolean;
 }
@@ -340,4 +356,60 @@ export interface FlyCheck {
   hazards: (Hazard & { distanceNm: number })[];
   jurisdiction?: Jurisdiction;
   region?: string;
+  /** Ground elevation at the point, ft MSL (real terrain data, when available). */
+  groundElevationFt?: number;
+}
+
+// ---------------------------------------------------------------- Flight authorization (gap M17)
+
+export interface OperatorInfo {
+  name: string;
+  /** Operator / drone registration ID issued by the national authority. */
+  registration: string;
+  /** Remote pilot certificate / licence number, if any. */
+  pilotId?: string;
+  email?: string;
+}
+
+/** One 4-D volume: polygon + altitude band (ft) + time window — maps 1:1 onto ASTM F3548 Volume4D. */
+export interface OperationVolume {
+  polygon: [number, number][];
+  floorFt: number;
+  ceilingFt: number;
+  start: number;
+  end: number;
+}
+
+export interface AuthorizationRequest {
+  vehicle: VehicleType;
+  operator: OperatorInfo;
+  volumes: OperationVolume[];
+  purpose?: string;
+  /** Route the volumes were derived from, if any. */
+  routeId?: string;
+}
+
+export type AuthorizationStatus =
+  | 'not-required' // within open-category rules, nothing to file
+  | 'accepted' // operational intent accepted by the UTM network (strategic deconfliction)
+  | 'handoff' // file with the national system — prefilled application ready
+  | 'conflict' // overlaps other operations / zones; change time or area
+  | 'prohibited'
+  | 'cancelled'
+  | 'error';
+
+export interface AuthorizationRecord {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  request: AuthorizationRequest;
+  jurisdiction?: string;
+  region?: string;
+  status: AuthorizationStatus;
+  /** Which systems handled it, in order (pre-check, UTM network, national portal). */
+  steps: { provider: string; kind: 'precheck' | 'utm' | 'portal'; status: AuthorizationStatus; detail: string; reference?: string; at: number }[];
+  reasons: string[];
+  portal?: { name: string; url: string };
+  /** Prefilled application text the operator can paste into the national portal. */
+  application?: string;
 }

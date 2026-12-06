@@ -4,41 +4,53 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { world } from '@air-maps/core';
 import { createApp } from './app.ts';
+import { interUssConfigFromEnv } from './authorization/interuss.ts';
+import { AuthorizationService } from './authorization/service.ts';
+import { loadConfig } from './config.ts';
+import { Store } from './db.ts';
 import { LiveEngine } from './engine.ts';
+import { log } from './log.ts';
 import { OpenSkySource } from './sources/opensky.ts';
 import type { TrafficSource } from './sources/types.ts';
 
-const PORT = Number(process.env.PORT ?? 8787);
-const TICK_MS = Number(process.env.TICK_MS ?? 1000);
-const here = dirname(fileURLToPath(import.meta.url));
-const staticDir = resolve(here, '../../web/dist');
+const cfg = loadConfig();
+const staticDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 
-// Real ADS-B for selected regions: OPENSKY_REGIONS=bay-area,london (OpenSky: non-commercial use only).
+// Optional extra ADS-B from OpenSky (non-commercial licence) for selected regions.
 const extraSources: Record<string, TrafficSource[]> = {};
-for (const id of (process.env.OPENSKY_REGIONS ?? (process.env.OPENSKY_ENABLED === '1' ? 'bay-area' : '')).split(',').filter(Boolean)) {
+for (const id of cfg.openskyRegions) {
   const r = world.REGION_BY_ID.get(id);
   if (r) extraSources[id] = [new OpenSkySource(r.region.bounds)];
 }
-const regions = process.env.REGIONS?.split(',').filter(Boolean);
-const engine = new LiveEngine({ extraSources, regions });
+
+const engine = new LiveEngine({ extraSources, regions: cfg.regions, dataMode: cfg.dataMode });
+const store = new Store(cfg.databasePath);
+const utm = interUssConfigFromEnv();
+const authorizations = new AuthorizationService(engine, store, utm);
 engine.start();
 
-const server = createServer(createApp(engine, { staticDir }));
-const wss = new WebSocketServer({ server, path: '/live' });
+const server = createServer(createApp(engine, { staticDir, authorizations, corsOrigin: cfg.corsOrigin, rateLimitPerMin: cfg.rateLimitPerMin, trustProxy: cfg.trustProxy }));
+server.requestTimeout = 30_000;
+server.headersTimeout = 15_000;
+const wss = new WebSocketServer({ server, path: '/live', maxPayload: 4096 });
 /** Each client subscribes to one region (or null = world view). */
-const clients = new Map<WebSocket, string | null>();
+const clients = new Map<WebSocket, { region: string | null; alive: boolean }>();
 
 wss.on('connection', (ws, req) => {
   const initial = new URL(req.url ?? '/live', 'http://x').searchParams.get('region');
-  const region = initial && engine.region(initial) ? initial : initial === 'world' ? null : 'bay-area';
-  clients.set(ws, region);
+  const region = initial && engine.region(initial) ? initial : initial === 'world' ? null : (engine.regions.keys().next().value ?? null);
+  clients.set(ws, { region, alive: true });
   ws.send(JSON.stringify(engine.snapshot(region)));
+  ws.on('pong', () => {
+    const c = clients.get(ws);
+    if (c) c.alive = true;
+  });
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(String(raw));
       if (msg?.type === 'subscribe') {
         const next = msg.region && engine.region(msg.region) ? msg.region : null;
-        clients.set(ws, next);
+        clients.set(ws, { region: next, alive: true });
         ws.send(JSON.stringify(engine.snapshot(next)));
       }
     } catch {
@@ -48,17 +60,57 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => clients.delete(ws));
 });
 
-setInterval(() => {
-  engine.tick();
-  const cache = new Map<string | null, string>();
-  for (const [ws, region] of clients) {
-    if (ws.readyState !== ws.OPEN) continue;
-    if (!cache.has(region)) cache.set(region, JSON.stringify(engine.snapshot(region)));
-    ws.send(cache.get(region)!);
+const ticker = setInterval(() => {
+  try {
+    engine.tick();
+  } catch (e) {
+    log.error('tick failed', { error: (e as Error).message });
+    return;
   }
-}, TICK_MS);
+  const cache = new Map<string | null, string>();
+  for (const [ws, c] of clients) {
+    if (ws.readyState !== ws.OPEN || ws.bufferedAmount > 4_000_000) continue; // skip slow consumers
+    if (!cache.has(c.region)) cache.set(c.region, JSON.stringify(engine.snapshot(c.region)));
+    ws.send(cache.get(c.region)!);
+  }
+}, cfg.tickMs);
 
-server.listen(PORT, () => {
-  console.log(`Air Maps server on http://localhost:${PORT}  (live feed ws://localhost:${PORT}/live)`);
-  console.log(`Regions: ${[...engine.regions.keys()].join(', ')}`);
+// Drop dead connections (mobile networks) every 30 s.
+const heartbeat = setInterval(() => {
+  for (const [ws, c] of clients) {
+    if (!c.alive) {
+      ws.terminate();
+      clients.delete(ws);
+      continue;
+    }
+    c.alive = false;
+    ws.ping();
+  }
+}, 30_000);
+
+server.listen(cfg.port, () => {
+  log.info('Air Maps server started', {
+    url: `http://localhost:${cfg.port}`, live: `ws://localhost:${cfg.port}/live`, dataMode: cfg.dataMode,
+    regions: [...engine.regions.keys()], utm: utm ? new URL(utm.dssUrl).host : 'not configured', database: cfg.databasePath,
+  });
 });
+
+// Graceful shutdown for containers / orchestrators.
+let stopping = false;
+function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  log.info('shutting down', { signal });
+  clearInterval(ticker);
+  clearInterval(heartbeat);
+  for (const ws of clients.keys()) ws.close(1001, 'Server restarting');
+  engine.stop();
+  server.close(() => {
+    store.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 10_000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('unhandledRejection', (e) => log.error('unhandled rejection', { error: String(e) }));

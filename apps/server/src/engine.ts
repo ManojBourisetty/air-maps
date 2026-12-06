@@ -17,7 +17,12 @@ import {
   type SkyGraph,
   type Track,
 } from '@air-maps/core';
+import { Catalog } from './catalog.ts';
 import { LaunchScheduler } from './launches.ts';
+import { ReadsbSource } from './live/adsb.ts';
+import { Terrain } from './live/terrain.ts';
+import { TfrFeed } from './live/tfr.ts';
+import { LiveWeather, SimWeather, type WeatherProvider } from './live/weather.ts';
 import { Simulator } from './simulator.ts';
 import { SlotBook } from './slots.ts';
 import type { TrafficSource } from './sources/types.ts';
@@ -35,7 +40,23 @@ export interface EngineOptions {
   simTargets?: ConstructorParameters<typeof Simulator>[0]['targets'];
   /** Extra sources per region id (e.g. OpenSky ADS-B). */
   extraSources?: Record<string, TrafficSource[]>;
+  /**
+   * sim:    everything simulated (demo, tests).
+   * hybrid: real ADS-B, weather, TFRs and launches; air taxis, drones and flying cars simulated
+   *         (those services are not operating yet) — the simulator also backfills if ADS-B drops.
+   * live:   real feeds only; nothing simulated.
+   */
+  dataMode?: DataMode;
+  /** Override the ADS-B source per region (tests). */
+  adsbFactory?: (data: RegionData) => TrafficSource | undefined;
+  /** Terrain elevation service (default: AWS Terrain Tiles outside sim mode). */
+  terrain?: Terrain | null;
 }
+
+export type DataMode = 'sim' | 'hybrid' | 'live';
+/** Vehicle classes real feeds cover today; in hybrid mode the simulator leaves them to ADS-B. */
+const REAL_CLASSES = ['helicopter', 'airliner', 'bizjet', 'light', 'balloon', 'glider', 'airship'] as const;
+const ADSB_BACKFILL_MS = 2 * 60_000;
 
 export interface BoardEntry {
   id: string;
@@ -49,13 +70,16 @@ export interface BoardEntry {
 /** Everything live about one region (city). Production: one stream-processing partition per region. */
 export class RegionRuntime {
   readonly graph: SkyGraph;
-  readonly weather: WeatherModel;
+  readonly weather: WeatherProvider;
+  readonly adsb?: TrafficSource;
+  private adsbDownSince = 0;
   readonly slots = new SlotBook();
   readonly intents = new IntentBook();
   readonly simulator: Simulator;
   readonly sources: TrafficSource[];
   readonly staticAirspace: Airspace[];
   readonly id: string;
+  readonly mode: DataMode;
   private congestion: Record<string, number> = {};
   private last?: Omit<LiveSnapshot, 'global'>;
   private history: Omit<LiveSnapshot, 'global'>[] = [];
@@ -70,11 +94,26 @@ export class RegionRuntime {
     this.id = data.region.id;
     this.graph = buildGraph(data.places, data.corridors, data.hazards);
     const started = now();
-    this.weather = new WeatherModel(started, data.region.center, this.id);
+    const mode = opts.dataMode ?? 'sim';
+    const model = new WeatherModel(started, data.region.center, this.id);
+    const stations = data.places.filter((p) => p.kind === 'airport' && /^[A-Z]{4}$/.test(p.id)).map((p) => p.id);
+    this.weather = mode === 'sim' ? new SimWeather(model) : new LiveWeather(this.id, data.region.bounds, stations, mode === 'hybrid' ? model : undefined);
     this.staticAirspace = [...data.airspaces];
-    if (this.id === 'bay-area') this.staticAirspace.push(bayArea.stadiumTfr(started - 60_000, started + 3 * 3600_000));
-    this.simulator = new Simulator({ data, context: () => this.routingContext(), intents: this.intents, targets: opts.simTargets, random: opts.random, now });
-    this.sources = [this.simulator, ...(opts.extraSources?.[this.id] ?? [])];
+    // Demo stadium TFR only when real FAA TFRs are not in use.
+    if (this.id === 'bay-area' && mode === 'sim') this.staticAirspace.push(bayArea.stadiumTfr(started - 60_000, started + 3 * 3600_000));
+    const realOff = Object.fromEntries(REAL_CLASSES.map((v) => [v, 0]));
+    const targets = mode === 'sim' ? opts.simTargets : mode === 'hybrid' ? { ...realOff, ...opts.simTargets } : { ...realOff, evtol: 0, drone: 0, 'flying-car': 0 };
+    this.simulator = new Simulator({ data, context: () => this.routingContext(), intents: this.intents, targets, random: opts.random, now });
+    if (mode !== 'sim') {
+      this.simulator.label = mode === 'hybrid' ? 'Simulated air taxis, drones & flying cars (not yet in service)' : 'Navigation (your flights)';
+      const [w, s, e, n] = data.region.bounds;
+      const radiusNm = (Math.hypot((e - w) * Math.cos((data.region.center.lat * Math.PI) / 180), n - s) / 2) * 60 + 10;
+      this.adsb = opts.adsbFactory ? opts.adsbFactory(data) : new ReadsbSource(data.region.center, radiusNm, {
+        base: process.env.ADSB_API_BASE, apiKey: process.env.ADSB_API_KEY, label: process.env.ADSB_LABEL,
+      });
+    }
+    this.mode = mode;
+    this.sources = [this.simulator, ...(this.adsb ? [this.adsb] : []), ...(opts.extraSources?.[this.id] ?? [])];
   }
 
   get jurisdiction() {
@@ -82,7 +121,7 @@ export class RegionRuntime {
   }
 
   airspaces(t = this.now()): Airspace[] {
-    return [...this.staticAirspace, ...this.weather.cells(t), ...this.engine.launchAreasNear(this.data.region.bounds)];
+    return [...this.staticAirspace, ...this.weather.cells(t), ...this.engine.launchAreasNear(this.data.region.bounds), ...this.engine.tfrsIn(this.data.region.bounds)];
   }
 
   routingContext(): RoutingContext {
@@ -94,22 +133,35 @@ export class RegionRuntime {
       wind: this.weather.wind(now),
       now,
       intents: this.intents,
-      resolvePlace: (id) => world.PLACE_BY_ID.get(id),
+      resolvePlace: (id) => this.engine.catalog.get(id),
       region: this.id,
     };
   }
 
   start() {
     for (const s of this.sources) s.start();
+    this.weather.start();
   }
 
   stop() {
     for (const s of this.sources) s.stop();
+    this.weather.stop();
+  }
+
+  /** Hybrid mode: if real ADS-B is down for 2 minutes, the simulator backfills those classes (clearly labelled). */
+  private backfill(now: number) {
+    if (this.mode !== 'hybrid' || !this.adsb) return;
+    const down = this.adsb.status() === 'offline';
+    if (down && !this.adsbDownSince) this.adsbDownSince = now;
+    if (!down) this.adsbDownSince = 0;
+    const want = this.adsbDownSince && now - this.adsbDownSince > ADSB_BACKFILL_MS;
+    this.simulator.setTargets(Object.fromEntries(REAL_CLASSES.map((v) => [v, want ? this.simulator.defaultTargets[v] : 0])));
   }
 
   tick(): Omit<LiveSnapshot, 'global'> {
-    this.simulator.tick();
     const now = this.now();
+    this.backfill(now);
+    this.simulator.tick();
     this.intents.prune(now);
     const tracks: Track[] = [];
     const seen = new Set<string>();
@@ -154,12 +206,16 @@ export class RegionRuntime {
       alerts: detectConflicts(tracks, { lookaheadSec: 60 }),
       conformance,
       weather: { wind: this.weather.wind(now), cells: this.weather.cells(now) },
-      sources: this.sources.map((s) => ({
-        id: s.id,
-        label: s.label,
-        status: s.status(),
-        tracks: tracks.filter((t) => (s.id === 'sim' ? t.source === 'sim' : t.source !== 'sim')).length,
-      })),
+      sources: [
+        ...this.sources.map((s) => ({
+          id: s.id,
+          label: s.label,
+          status: s.status(),
+          detail: s.detail?.(),
+          tracks: tracks.filter((t) => (s.id === 'sim' ? t.source === 'sim' : t.source !== 'sim')).length,
+        })),
+        { id: 'weather', label: this.weather.label, status: this.weather.status(), tracks: 0 },
+      ],
     };
     if (now - this.lastHistoryAt >= HISTORY_EVERY_MS) {
       this.history.push(this.last);
@@ -214,12 +270,19 @@ export class RegionRuntime {
 export class LiveEngine {
   readonly regions = new Map<string, RegionRuntime>();
   readonly launches: LaunchScheduler;
+  readonly tfr?: TfrFeed;
+  readonly mode: DataMode;
+  readonly catalog = new Catalog();
+  readonly terrain: Terrain | null;
   private now: () => number;
   private globalLayer?: GlobalLayer;
 
   constructor(opts: EngineOptions = {}) {
     this.now = opts.now ?? Date.now;
-    this.launches = new LaunchScheduler(this.now, opts.random);
+    this.mode = opts.dataMode ?? 'sim';
+    this.terrain = opts.terrain !== undefined ? opts.terrain : this.mode === 'sim' ? null : new Terrain();
+    this.launches = new LaunchScheduler(this.now, opts.random, undefined, this.mode === 'sim' ? 'sim' : 'live');
+    if (this.mode !== 'sim') this.tfr = new TfrFeed();
     for (const data of world.REGIONS) {
       if (opts.regions && !opts.regions.includes(data.region.id)) continue;
       this.regions.set(data.region.id, new RegionRuntime(data, this, this.now, opts));
@@ -249,23 +312,35 @@ export class LiveEngine {
     return this.launches.areas().filter((a) => a.polygon.some(([lon, lat]) => lon >= w - 2 && lon <= e + 2 && lat >= s - 2 && lat <= n + 2));
   }
 
+  /** FAA TFRs touching a bounding box. */
+  tfrsIn([w, s, e, n]: [number, number, number, number]): Airspace[] {
+    return (this.tfr?.areas() ?? []).filter((a) => a.polygon.some(([lon, lat]) => lon >= w && lon <= e && lat >= s && lat <= n));
+  }
+
   /** All airspace on Earth we know about — for worldwide fixed-wing planning. */
   allAirspace(): Airspace[] {
-    return [...[...this.regions.values()].flatMap((r) => [...r.staticAirspace, ...r.weather.cells(this.now())]), ...this.launches.areas()];
+    return [
+      ...[...this.regions.values()].flatMap((r) => [...r.staticAirspace, ...r.weather.cells(this.now())]),
+      ...this.launches.areas(),
+      ...(this.tfr?.areas() ?? []),
+    ];
   }
 
   allPlaces(): Place[] {
-    return world.ALL_PLACES;
+    return this.catalog.all();
   }
 
   start() {
     this.launches.start();
+    this.tfr?.start();
     for (const r of this.regions.values()) r.start();
     this.tick();
   }
 
   stop() {
     for (const r of this.regions.values()) r.stop();
+    this.launches.stop();
+    this.tfr?.stop();
   }
 
   tick() {
@@ -290,7 +365,7 @@ export class LiveEngine {
     if (!r) {
       return {
         type: 'snapshot', t: this.now(), region: null, tracks: [], congestion: {}, vertiports: {}, alerts: [], conformance: [],
-        weather: { wind: { fromDeg: 0, speedKt: 0 }, cells: [] }, sources: [{ id: 'launch', label: 'Launch schedule', status: 'ok', tracks: global.rockets.length }], global,
+        weather: { wind: { fromDeg: 0, speedKt: 0 }, cells: [] }, sources: [{ id: 'launch', label: this.launches.label, status: this.launches.status(), tracks: global.rockets.length }], global,
       };
     }
     return { ...r.snapshot(), global };

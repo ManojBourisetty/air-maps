@@ -75,6 +75,7 @@ export class Simulator implements TrafficSource {
   private rand: () => number;
   private now: () => number;
   private targets: Record<string, number>;
+  readonly defaultTargets: Record<string, number> = {};
   private lastDeparture = new Map<string, number>();
   private warming = false;
   private pads: Place[];
@@ -93,8 +94,9 @@ export class Simulator implements TrafficSource {
     this.targets = {
       evtol: Math.round(32 * s), drone: Math.round(18 * s), helicopter: 4, 'flying-car': Math.round(5 * s),
       airliner: Math.min(10, this.airports.length * 3), bizjet: 2, light: 3, balloon: 1, glider: 2, airship: 1,
-      ...opts.targets,
     };
+    Object.assign(this.defaultTargets, this.targets);
+    Object.assign(this.targets, opts.targets);
     this.gates = [0, 72, 144, 216, 288].map((b) => destination(d.region.center, b + 20, 55));
   }
 
@@ -113,6 +115,11 @@ export class Simulator implements TrafficSource {
 
   status() {
     return 'ok' as const;
+  }
+
+  /** Change how many simulated flights of each class to keep in the air. */
+  setTargets(t: Partial<Record<VehicleType, number>>) {
+    Object.assign(this.targets, t);
   }
 
   tick() {

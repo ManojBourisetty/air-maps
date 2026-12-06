@@ -12,4 +12,6 @@ export interface TrafficSource {
   /** Latest tracks known to this source. */
   tracks(): Track[];
   status(): 'ok' | 'degraded' | 'offline';
+  /** Human-readable reason when degraded/offline (e.g. "rate limited — add ADSB_API_KEY"). */
+  detail?(): string | undefined;
 }

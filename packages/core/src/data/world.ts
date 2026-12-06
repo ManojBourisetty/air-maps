@@ -6,9 +6,11 @@
  * demo volumes. NOT real aeronautical data.
  */
 import { generateCorridors } from '../corridors.ts';
+import { zonesAt } from '../airspace.ts';
 import { circlePolygon } from '../geo.ts';
 import type { Airspace, Hazard, HazardKind, Place, Region, RegionData } from '../types.ts';
 import * as bayArea from './bay-area.ts';
+import infrastructure from './generated/infrastructure.json' with { type: 'json' };
 
 const VALID_UNTIL = Date.UTC(2027, 5, 30);
 const SOURCE = 'Air Maps demo dataset v2 (hypothetical vertiports, generated corridors)';
@@ -78,6 +80,48 @@ function defineRegion(d: RegionDef): RegionData {
     id: `${d.prefix}-H${i + 1}`, name, kind, lat: la, lon: lo, radiusNm: r ?? (kind === 'stadium' ? 0.2 : 0.12),
   }));
   return { region, places, corridors: generateCorridors(places), airspaces, hazards };
+}
+
+/** Proposed sites: hand-placed planning locations (no published eVTOL vertiports exist in most cities yet). */
+function markProposed(d: RegionData): RegionData {
+  return {
+    ...d,
+    places: d.places.map((p) =>
+      p.kind === 'vertiport' ? { ...p, status: p.status ?? 'proposed', source: p.source ?? 'Air Maps planning dataset (proposed site)' }
+      : p.kind === 'airport' ? { ...p, status: 'existing', source: p.source ?? 'Airport reference point (public AIP)' } : p),
+  };
+}
+
+/**
+ * Overlay real-world infrastructure from open data (scripts/build-data.ts): existing heliports become
+ * landing sites, hospital helipads and OSM features become ground hazards. Corridors are re-generated
+ * so real heliports join the network.
+ */
+export function withInfrastructure(d: RegionData): RegionData {
+  const infra = (infrastructure as { regions: Record<string, { heliports: { id: string; name: string; lat: number; lon: number; elevationFt: number; municipality: string }[]; hazards: { id: string; name: string; kind: string; lat: number; lon: number; source: string }[] }> }).regions[d.region.id];
+  const base = markProposed(d);
+  if (!infra) return base;
+  const blocked = base.airspaces.filter((z) => z.type === 'prohibited' || z.type === 'restricted');
+  const heliports: Place[] = infra.heliports.filter((h) => zonesAt(h, 0, blocked, 0).length === 0).map((h) => ({
+    id: h.id, name: h.name, kind: 'vertiport', code: h.id.slice(3, 9), city: h.municipality || base.region.name, country: base.region.country,
+    region: base.region.id, lat: h.lat, lon: h.lon, elevationFt: h.elevationFt, pads: 2, noiseSensitivity: 0.5,
+    status: 'existing', source: 'OurAirports (public domain) — existing heliport; air-taxi use subject to operator approval',
+  }));
+  const hazards: Hazard[] = infra.hazards.map((h) => ({
+    id: h.id, name: h.name, kind: h.kind as HazardKind, lat: h.lat, lon: h.lon, radiusNm: h.kind === 'stadium' ? 0.2 : 0.12, source: h.source,
+  }));
+  const places = [...base.places, ...heliports];
+  const existingPairs = new Set(base.corridors.flatMap((c) => [`${c.from}|${c.to}`, `${c.to}|${c.from}`]));
+  const extra = generateCorridors(places).filter(
+    (c) => (c.from.startsWith('HP-') || c.to.startsWith('HP-')) && !existingPairs.has(`${c.from}|${c.to}`),
+  );
+  return {
+    ...base,
+    region: { ...base.region, dataSource: `${base.region.dataSource} + ${(infrastructure as { sources: string[] }).sources.join(', ')}` },
+    places,
+    corridors: [...base.corridors, ...extra],
+    hazards: [...base.hazards, ...hazards],
+  };
 }
 
 export const REGIONS: RegionData[] = [
@@ -285,7 +329,7 @@ export const REGIONS: RegionData[] = [
     zones: [['Nairobi National Park (wildlife)', 'restricted', -1.37, 36.85, 2.5, 2000]],
     hazards: [['Kenyatta National Hospital', 'hospital', -1.3011, 36.8073], ['Moi International Sports Centre', 'stadium', -1.2297, 36.8915]],
   }),
-];
+].map(withInfrastructure);
 
 export const REGION_BY_ID = new Map(REGIONS.map((r) => [r.region.id, r]));
 
