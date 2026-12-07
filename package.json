@@ -1,0 +1,25 @@
+{
+  "name": "air-maps",
+  "private": true,
+  "version": "0.4.0",
+  "description": "Google-Maps-style live map, search, directions and traffic for the sky.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w @air-maps/server\" \"npm run dev -w @air-maps/web\"",
+    "build": "npm run build -w @air-maps/web",
+    "start": "npm run start -w @air-maps/server",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core && tsc -p apps/server && tsc -p apps/web",
+    "data": "tsx scripts/build-data.ts",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

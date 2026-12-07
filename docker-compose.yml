@@ -1,0 +1,15 @@
+# docker compose up --build  →  http://localhost:8787
+services:
+  air-maps:
+    build: .
+    ports: ["8787:8787"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_MODE: ${DATA_MODE:-hybrid}
+    volumes:
+      - airmaps-data:/data
+    restart: unless-stopped
+volumes:
+  airmaps-data:
