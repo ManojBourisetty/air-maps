@@ -130,31 +130,55 @@ export function useLiveFeed(region: string | null) {
   const regionRef = useRef(region);
   regionRef.current = region;
 
+  const polling = useRef(false);
+
   useEffect(() => {
     let retry = 0;
+    let failures = 0;
     let timer: number | undefined;
     let closed = false;
+    const accept = (msg: LiveSnapshot) => {
+      if (msg.type === 'snapshot' && msg.region === regionRef.current) {
+        receivedAt.current = performance.now();
+        setSnapshot(msg);
+      }
+    };
+    // HTTP polling fallback for hosts without WebSockets (e.g. serverless).
+    const poll = async () => {
+      if (closed) return;
+      try {
+        const res = await fetch(`/api/snapshot?region=${encodeURIComponent(regionRef.current ?? 'world')}`);
+        if (!res.ok) throw new Error(String(res.status));
+        accept((await res.json()) as LiveSnapshot);
+        setState('live');
+      } catch {
+        setState('reconnecting');
+      }
+      timer = window.setTimeout(poll, 2000);
+    };
     const connect = () => {
+      if (polling.current) return void poll();
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const sock = new WebSocket(`${proto}://${location.host}/live?region=${regionRef.current ?? 'world'}`);
       ws.current = sock;
+      let opened = false;
       sock.onopen = () => {
+        opened = true;
         retry = 0;
         setState('live');
       };
-      sock.onmessage = (ev) => {
-        const msg = JSON.parse(ev.data) as LiveSnapshot;
-        if (msg.type === 'snapshot' && msg.region === regionRef.current) {
-          receivedAt.current = performance.now();
-          setSnapshot(msg);
-        }
-      };
+      sock.onmessage = (ev) => accept(JSON.parse(ev.data) as LiveSnapshot);
       sock.onclose = () => {
         if (closed) return;
+        if (!opened && ++failures >= 2) {
+          polling.current = true;
+          return void poll();
+        }
         setState('reconnecting');
         timer = window.setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
       };
     };
+    if (import.meta.env.VITE_LIVE_TRANSPORT === 'poll') polling.current = true;
     connect();
     return () => {
       closed = true;
@@ -163,7 +187,7 @@ export function useLiveFeed(region: string | null) {
     };
   }, []);
 
-  // Switch regions over the open socket.
+  // Switch regions over the open socket (polling picks up regionRef on its next request).
   useEffect(() => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ type: 'subscribe', region }));
   }, [region]);

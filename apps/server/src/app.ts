@@ -200,7 +200,10 @@ export function createApp(engine: LiveEngine, opts: AppOptions = {}) {
   /** Back-compat: default region. */
   on('GET', '/api/region', () => regionPayload(engine.bay));
 
-  on('GET', '/api/snapshot', ({ query }) => engine.snapshot(query.get('region') ?? 'bay-area'));
+  on('GET', '/api/snapshot', ({ query }) => {
+    const r = query.get('region') ?? 'bay-area';
+    return engine.snapshot(r === 'world' ? null : r);
+  });
 
   on('GET', '/api/replay', ({ query }) => {
     const r = regionOrThrow(query.get('region') ?? 'bay-area');

@@ -16,7 +16,7 @@ export class Catalog {
   readonly source: string;
   private byId = new Map<string, Place>();
 
-  constructor(path = file) {
+  constructor(path = process.env.AIRPORTS_FILE ?? file) {
     let data: AirportFile = { source: 'none', generatedAt: '', rows: [] };
     try {
       data = JSON.parse(readFileSync(path, 'utf8'));
